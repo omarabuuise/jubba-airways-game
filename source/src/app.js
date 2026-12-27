@@ -386,13 +386,15 @@ function toggleBld() { if (cityMesh) { cityMesh.visible = !cityMesh.visible; cit
 function setTod(m) { tod = m; applyEnv(); }
 function cycleWx() { setWeather({ clear: 'cloudy', cloudy: 'rain', rain: 'storm', storm: 'fog', fog: 'dust', dust: 'clear' }[wx] || 'clear'); toast((WEATHER[wx] || {}).name + ' weather', 1.4); }
 // lightning & thunder (storm)
+// one soft flash that fades out, never a flicker: rapid flashing can harm people with photosensitive epilepsy
+const FLASH = 1.1, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let boltT = 5, flash = 0, bolt = null;
 function stormUpdate(dt) {
   const Wp = WEATHER[wx] || {};
-  if (flash > 0) { flash -= dt; const k = flash > 0 ? (Math.sin(flash * 60) > -0.2 ? 1 : 0.3) : 0; hemi.intensity = baseLight.hemi + k * 2.4; if (bolt) bolt.visible = flash > 0.05; if (flash <= 0) hemi.intensity = baseLight.hemi; }
+  if (flash > 0) { flash -= dt; const e = FLASH - flash, k = flash > 0 ? (e < .08 ? e / .08 : Math.exp((.08 - e) * 4.2)) : 0; hemi.intensity = baseLight.hemi + k * (CALM ? .7 : 1.5); if (bolt) { bolt.visible = e < .34; bolt.material.opacity = .95 * Math.max(0, 1 - e / .34); } if (flash <= 0) hemi.intensity = baseLight.hemi; }
   if (!Wp.lightning) { if (bolt) bolt.visible = false; return; }
   boltT -= dt; if (boltT > 0) return;
-  boltT = 4 + Math.random() * 9; flash = 0.32;
+  boltT = 4 + Math.random() * 9; flash = FLASH;
   if (!bolt) { bolt = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#eef4ff', fog: false, transparent: true, opacity: 0.95 })); bolt.frustumCulled = false; scene.add(bolt); }
   const a = camS.heading + (Math.random() - 0.5) * 1.6, d = 1800 + Math.random() * 4500, bx = camera.position.x + Math.sin(a) * d, bz = camera.position.z - Math.cos(a) * d;
   const pts = []; let x = bx, z = bz; for (let y = 1600; y > 0; y -= 120) { pts.push(new THREE.Vector3(x, y, z)); x += (Math.random() - 0.5) * 140; z += (Math.random() - 0.5) * 140; } pts.push(new THREE.Vector3(x, 0, z));
