@@ -322,7 +322,7 @@ body.walking #pbtn{display:none!important}
 .warnline{margin:0 0 12px;color:var(--amber);font-size:13px}
 </style>
 <div id="ctrlPanel" class="panel" hidden><div class="box glass">
-  <div class="ph"><h2>Flight controls</h2><span class="code">MGQ</span><span class="code" style="color:#3ddc84;border-color:#3ddc84">v11.1</span><span class="sp"></span><button class="btn" id="oMenu">Main menu</button><button class="btn" id="oSet">Settings</button><button class="btn pri" data-close>Back to Flight</button></div>
+  <div class="ph"><h2>Flight controls</h2><span class="code">MGQ</span><span class="code" style="color:#3ddc84;border-color:#3ddc84">v11.2</span><span class="sp"></span><button class="btn" id="oMenu">Main menu</button><button class="btn" id="oSet">Settings</button><button class="btn pri" data-close>Back to Flight</button></div>
   <div class="starts">
     <button class="btn" data-start="runway">Runway 05</button>
     <button class="btn" data-start="apron">Restart at Apron</button>
@@ -519,7 +519,7 @@ body:not(.touch) #rud{display:none}body.walking #rud{display:none!important}
 </div>
 <div id="vcBub" class="glass" hidden><i class="ava"></i><span data-raw></span></div>
 <div id="menuPanel" hidden><div class="mm">
-  <div class="brand"><div class="lg"><img id="menuLogo" alt="Jubba Airways logo"></div><div><b>JUBBA AIRWAYS</b><span style="color:#8aa2b8;font-size:12px">Flight simulator · v11.1</span></div></div>
+  <div class="brand"><div class="lg"><img id="menuLogo" alt="Jubba Airways logo"></div><div><b>JUBBA AIRWAYS</b><span style="color:#8aa2b8;font-size:12px">Flight simulator · v11.2</span></div></div>
   <h1>Jubba Airways <span>Game</span></h1>
   <p class="tag">Fly the Jubba fleet across Mogadishu and Somalia.</p>
   <div class="seg langSeg" role="group" aria-label="Language" data-raw><button type="button" data-lang="so">Soomaali</button><button type="button" data-lang="en">English</button></div>
@@ -761,6 +761,9 @@ button:active{transform:scale(.93)}
 @media (max-height:520px) and (orientation:landscape){#hud.mcpOpen #ops{display:none!important}#hud #mcp{top:calc(62px + var(--st))}#objCard .ot{flex:1}#objCard .ot b{font-size:12.500px;line-height:1.2}#hud.mcpOpen #toast{top:32%}}
 body.incabin #walkHud:not(:has(#wUse:not([hidden]),#wSkip:not([hidden]))){display:none!important}
 body.ownhud #hudC{visibility:hidden}
+#navTabs{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}#navTabs button{padding:0 6px!important;min-width:0;white-space:nowrap}
+@media (min-height:521px) and (orientation:landscape){.touch #sys{left:calc(118px + var(--sl))!important;right:calc(290px + var(--sr))!important;margin:0;transform:none;width:auto;max-width:none}}
+@media (min-height:521px) and (max-height:720px) and (orientation:landscape){.touch #hud #alt{height:calc(100vh - 392px - var(--st) - var(--sb))!important;top:calc(138px + var(--st))!important;transform:none!important}}
 @media (prefers-reduced-transparency:reduce){:root{--lens:none;--lg-t:rgba(14,28,46,.9);--lg-t2:rgba(12,24,40,.95)}}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lgLens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage id="lgMap" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
