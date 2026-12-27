@@ -1,4 +1,4 @@
-# Jubba Airways Game (v11.1)
+# Jubba Airways Game (v11.2)
 
 3D flight simulator: Aden Adde International Airport, Mogadishu and all of Somalia. Runs in the browser, on phones in landscape. Somali and English.
 
