@@ -5,7 +5,10 @@ const T=THREE,PI=Math.PI;let g,rnd,FR='#e9e0cd';
 const seed=n=>()=>((n=Math.imul(n^n>>>15,n|1))^(n+=Math.imul(n^n>>>7,n|61))^n>>>14)>>>0;
 const lin=c=>new T.Color(c),mgr=new T.LoadingManager(),ld_=new T.TextureLoader(mgr),TX={};let busy=0;mgr.onStart=()=>busy=1;mgr.onLoad=()=>busy=0;
 const img=(f,srgb)=>TX[f]=TX[f]||(()=>{const t=ld_.load('t/'+f);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=T.SRGBColorSpace;return t})();
-const U={uM:{value:1},uDust:{value:lin('#c9b08a')},uT:{value:0},uSun:{value:new T.Vector3(0,1,0)},tZ:{value:null}};
+const U={uM:{value:1},uDust:{value:lin('#c9b08a')},uT:{value:0},uSun:{value:new T.Vector3(0,1,0)},tZ:{value:null},uG:{value:99},uH:{value:40},uE:{value:lin('#b6ff3c')},uE2:{value:lin('#38b6ff')}};
+// soo bixidda dhismaha: hoos ilaa kor, iftiin lime iyo buluug ah
+const RV={d:'uniform float uG,uH;uniform vec3 uE,uE2;float rf;',a:'rf=9.;if(uG<50.){rf=uG*uH*2.35-(max(WP.y,0.)+length(WP.xz)*.32)+(texture2D(tZ,WP.xz*.03+WP.y*.05).r-.5)*uH*.22;if(rf<0.)discard;}',e:'if(uG<50.){float w=uH*.16,q=smoothstep(w,0.,rf),ln=step(.86,fract(WP.y*1.6))+step(.9,fract((WP.x+WP.z)*.8));totalEmissiveRadiance+=mix(uE2,uE,smoothstep(w*.55,0.,rf))*q*(.75+1.3*ln+1.9*smoothstep(w*.12,0.,rf));}'};
+const rise=m=>{if(m.userData.a||m.userData.rv)return;m.userData.rv=1;const o=m.onBeforeCompile;m.onBeforeCompile=(s,r)=>{o&&o.call(m,s,r);Object.assign(s.uniforms,U);s.vertexShader='varying vec3 WP;uniform float uM;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n{vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nWP=(modelMatrix*q).xyz*uM;}');s.fragmentShader='varying vec3 WP;uniform sampler2D tZ;'+RV.d+'\n'+s.fragmentShader.replace('#include <map_fragment>',RV.a+'\n#include <map_fragment>').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+RV.e)};m.customProgramCacheKey=()=>'rv'+(m.name||'')};
 // walax: [tiro/mitir, xoogga normal, qallafsanaan]
 const KIND={dhagax:[1/4,1,.88],leben:[1/2.6,1,.9],shacaab:[1/3,1.2,.92],malaas:[1/4,.9,.86],marmar:[1/4,.6,.34],dhoobo:[1/4.5,1.1,.96],ciid:[1/7,.8,.97],sagxad:[1/5,1,.78],saqaf:[1/3.2,1,.8],rasaas:[1/6,1,.5],alwaax:[1/2.4,1,.72],cows:[1/6,1.2,.97],buur:[1/34,1.6,.97],biyo:[1/16,.35,.06],dahab:[1/5,.35,.27]};
 const cache={};
@@ -21,7 +24,7 @@ function mk(kind,c,o={}){
     q=instanceMatrix*q;mat3 im=mat3(instanceMatrix);n/=vec3(dot(im[0],im[0]),dot(im[1],im[1]),dot(im[2],im[2]));n=im*n;
    #endif
    vWP=(modelMatrix*q).xyz*uM;mat3 mm=mat3(modelMatrix);n/=vec3(dot(mm[0],mm[0]),dot(mm[1],mm[1]),dot(mm[2],mm[2]));vWN=normalize(mm*n);vMU=uv;}`);
-  s.fragmentShader=D+'varying vec3 vWP,vWN;varying vec2 vMU;uniform sampler2D tA,tN,tZ;uniform vec2 uK;uniform vec3 uDust,uS;uniform float uW,uT;vec3 rT,rB,rN;vec2 rU;float rL;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+  s.fragmentShader=D+'varying vec3 vWP,vWN;varying vec2 vMU;uniform sampler2D tA,tN,tZ;uniform vec2 uK;uniform vec3 uDust,uS;uniform float uW,uT;vec3 rT,rB,rN;vec2 rU;float rL;\n#define WP vWP\n'+RV.d+'\n'+s.fragmentShader.replace('#include <map_fragment>',RV.a+`
    rN=normalize(vWN)*(gl_FrontFacing?1.:-1.);
    #ifdef R_CURVED
     rT=cross(vec3(0,1,0),rN);rT=length(rT)<.02?vec3(1,0,0):normalize(rT);rB=normalize(cross(rN,rT));rU=vMU;
@@ -48,7 +51,7 @@ function mk(kind,c,o={}){
    #ifndef R_CLEAN
     float st=texture2D(tZ,vec2(rU.x*.09,rU.y*.011)).g;diffuseColor.rgb*=1.-ve*.2*smoothstep(.52,.74,st)*(.4+z2.b);
     float gr=smoothstep(.4+3.2*z2.r,0.,vWP.y)*ve;diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(.35+.4*z1.g),gr*.3+up*up*.1*z2.g);
-   #endif`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*(1.18-.3*rL+.35*(z2.g-.5)),.04,1.);').replace('#include <normal_fragment_maps>',`
+   #endif`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+RV.e).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*(1.18-.3*rL+.35*(z2.g-.5)),.04,1.);').replace('#include <normal_fragment_maps>',`
    {vec3 nt=texture2D(tN,rU*uK.x).xyz*2.-1.;
    #ifdef R_WATER
     nt+=texture2D(tN,rU.yx*uK.x*2.7-uT*.03).xyz*2.-1.;
@@ -336,5 +339,5 @@ function around(id,R){const e=E[id],[A,r0,bk,bc,dir]=e.buur;
  if(tr.length){const q=tr.filter(p=>!(id=='taj'&&(Math.abs(p[1]+108)<30||(Math.abs(p[0])<70&&p[1]>-60))));['saylac','fakhruddin','samarra','azhar'].includes(id)?palm(q,9):bush(q,3.4,'#4d8a4a',4)}
 }
 const built={};
-return{I,lit,lin,U,mk,busy:()=>busy,cur(id){U.uM.value=I[id].R/20;U.uDust.value.copy(lin(E[id].dhul[1]))},get(id){if(built[id])return built[id];rnd=seed(id.length*977+id.charCodeAt(0));const o=new T.Group(),c=I[id];FR='#e9e0cd';g=o;S[id]();g=o;around(id,c.R);o.scale.setScalar(20/c.R);o.traverse(m=>{m.matrixAutoUpdate=!m.isMesh||m.isInstancedMesh?m.matrixAutoUpdate:false;if(m.isMesh)m.updateMatrix()});return built[id]=o},drop(id){const o=built[id];if(!o)return;delete built[id];o.traverse(m=>{if(m.isInstancedMesh)m.dispose()})}};
+return{I,rise,lit,lin,U,mk,busy:()=>busy,cur(id){U.uM.value=I[id].R/20;U.uH.value=I[id].R*1.15;U.uDust.value.copy(lin(E[id].dhul[1]))},get(id){if(built[id])return built[id];rnd=seed(id.length*977+id.charCodeAt(0));const o=new T.Group(),c=I[id];FR='#e9e0cd';g=o;S[id]();g=o;around(id,c.R);o.scale.setScalar(20/c.R);o.traverse(m=>{if(m.isMesh)(Array.isArray(m.material)?m.material:[m.material]).forEach(rise);m.matrixAutoUpdate=!m.isMesh||m.isInstancedMesh?m.matrixAutoUpdate:false;if(m.isMesh)m.updateMatrix()});return built[id]=o},drop(id){const o=built[id];if(!o)return;delete built[id];o.traverse(m=>{if(m.isInstancedMesh)m.dispose()})}};
 })();

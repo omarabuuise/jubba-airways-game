@@ -20,7 +20,7 @@ Historic places of the Muslim world in 3D: a satellite globe, a timeline, 14 det
 1. Faylka MP3 geli `cod/<luuqad>/<goob>.mp3`.
 2. Magaca goobta ku dar `COD` ee `qoraal.js`, tusaale `so:['kacbada']`.
 
-Haddii uusan fayl jirin, boggu wuxuu isticmaalaa codka qalabka.
+Codadka hadda jira waxay ku kaydsan yihiin Cloudflare KV (raadka-islaamka-cod); waxaa laga sameeyay ElevenLabs. Haddii uusan cod jirin, boggu wuxuu isticmaalaa codka qalabka.
 
 ## Shati
 
