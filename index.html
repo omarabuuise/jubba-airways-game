@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="so" dir="ltr"><head><meta charset="utf-8">
+<title>Raadka Islaamka</title>
+<meta name="claude:search" content="Goobaha taariikhiga ah ee Muslimiinta oo 3D ah, Soomaali, English iyo Arabic. An interactive satellite globe and timeline of 14 historic Muslim sites, from Makkah to the Taj Mahal. Tap a place to walk around a detailed 3D model with stone, brick and marble textures, day and night light, and a spoken explanation. Filter by category or country.">
+<meta name="description" content="14 goobood oo taariikhi ah oo 3D ah: Makkah, Madiina, Saylac, Muqdisho, Qurtuba, Timbuktu iyo kuwo kale. Soomaali, English, العربية.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600&family=Reem+Kufi:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--p:#fff;--ink:#10212b;--soft:#51656f;--ln:#d9e0e2;--fill:#edf2f2;--ac:#c33a24;--acon:#fff;--space:#05080d}
+:root.habeen{color-scheme:dark;--p:#0d1518;--ink:#eef3f2;--soft:#a3b3b6;--ln:#263439;--fill:#1a272b;--ac:#ff8468;--acon:#2a0a04}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--space);color:#fff;font:400 16px/1.55 "Readex Pro",system-ui,sans-serif}
+h1,h2,h3{font-family:"Reem Kufi","Readex Pro",sans-serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}p{margin:0}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}[dir=rtl] .fl{transform:scaleX(-1)}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.b{min-height:46px;padding:0 18px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:500;background:var(--p);color:var(--ink)}
+.b.a{background:var(--ac);color:var(--acon)}.b.f{background:var(--fill)}.ic{width:46px;padding:0;flex:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#app{height:100%;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
+#stage{position:relative;overflow:hidden;background:var(--space)}#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#fade{position:absolute;inset:0;background:#0b1013;opacity:0;transition:opacity .28s;pointer-events:none;display:grid;place-items:center;font-size:15px;z-index:2}#fade.on{opacity:1}
+header{position:absolute;inset:0 0 auto;padding:12px 14px;display:flex;gap:8px;align-items:center;pointer-events:none;z-index:5}header>*{pointer-events:auto}header .sp{flex:1;pointer-events:none}
+#lg{display:flex;background:var(--p);color:var(--ink);border-radius:12px;padding:3px}#lg button{min-width:40px;min-height:40px;padding:0 8px;border-radius:9px;font-weight:500;font-size:14px}#lg button[aria-pressed=true]{background:var(--ac);color:var(--acon)}
+#hd{position:absolute;inset:66px 0 auto;padding:0 16px;z-index:4;pointer-events:none}#hd h1{font-size:clamp(25px,4.6vw,42px);max-width:13em}#hd p{margin-top:6px;font-size:15px;max-width:27em;color:#d5dee2}
+#cats{display:flex;gap:7px;overflow-x:auto;margin:12px -16px 0;padding:2px 16px 8px;pointer-events:auto;scrollbar-width:none}#cats button{flex:none;min-height:40px;padding:0 14px;border-radius:20px;background:#ffffff1f;color:#fff;font-size:14px;font-weight:500}#cats button[aria-pressed=true]{background:#fff;color:#10212b}
+#pins{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:3;direction:ltr}
+#pins button{position:absolute;left:0;top:0;pointer-events:auto;white-space:nowrap;font-size:13px;font-weight:500;line-height:1.2;padding:5px 9px;border-radius:8px;background:#fffffff2;color:#10212b;text-align:start}#pins small{display:block;font-size:13px;font-weight:400;color:#51656f}
+#pins button::after{content:"";position:absolute;inset:-5px -3px}#pins button:hover{background:#c33a24;color:#fff}#pins button:hover small{color:#fff}#pins button.off{visibility:hidden}
+@media(max-width:520px){header{gap:6px;padding:12px}#back{width:46px;padding:0}#back span{display:none}#lg button{min-width:36px;padding:0 5px}}
+@media(min-width:900px){#cats{flex-wrap:wrap;max-width:460px}}
+#load{position:absolute;inset:auto 0 24px;text-align:center;z-index:4;font-size:15px;padding:0 20px}
+</style>
+<div id="app"><main id="stage"><div id="pins"></div><div id="fade" data-t="load"></div>
+<header><button class="b" id="back" hidden><svg class="i fl"><path d="M14 5l-7 6 7 6"/></svg><span data-t="globe"></span></button>
+<div id="lg" role="group" aria-label="Language"><button data-l="so" lang="so">SO</button><button data-l="en" lang="en">EN</button><button data-l="ar" lang="ar">ع</button></div><span class="sp"></span>
+<button class="b ic" id="bSpin" hidden data-a="spin"><svg class="i"><path d="M19 11a8 8 0 1 1-2.600-5.900M17 1.500v4h-4"/></svg></button>
+<button class="b ic" id="bNight" data-a="night"><svg class="i"><path d="M18.500 13A8 8 0 0 1 9 3.500a8 8 0 1 0 9.500 9.500z"/></svg></button>
+<button class="b ic" id="bInfo" data-a="about"><svg class="i"><circle cx="11" cy="11" r="9"/><path d="M11 10v5M11 6.500v.1"/></svg></button></header>
+<div id="hd"><h1 data-t="h"></h1><p data-t="sub"></p><div id="cats"></div></div>
+<p id="load" data-t="load"></p></main>
+<style>
+#time{padding:12px 16px 14px;background:var(--p);color:var(--ink);display:grid;gap:8px 12px;grid-template:auto auto/auto minmax(0,1fr) auto;align-items:center}
+#yr{font:700 33px/1 "Reem Kufi",sans-serif;font-variant-numeric:tabular-nums;min-width:2.3em}#era{font-size:14px;line-height:1.35;color:var(--soft)}#era b{display:block;color:var(--ink);font-weight:500;font-size:15px}
+.acts{display:flex;gap:8px}
+#tl{grid-column:1/-1;position:relative;height:42px;direction:ltr}#tl input{position:absolute;inset:0;width:100%;height:42px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:pointer}
+#tl::before{content:"";position:absolute;left:0;right:0;top:18px;height:5px;border-radius:3px;background:linear-gradient(90deg,var(--ac) var(--v,100%),var(--ln) var(--v,100%))}
+#tl i{position:absolute;top:14px;width:13px;height:13px;margin-left:-6px;transform:rotate(45deg);background:var(--p);border:3px solid var(--ln);border-radius:2px;pointer-events:none}#tl i.on{border-color:var(--ac)}
+#tl input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--ink);border:4px solid var(--p);box-shadow:0 0 0 2px var(--ink)}#tl input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--ink);border:4px solid var(--p);box-shadow:0 0 0 2px var(--ink)}
+@media(max-width:620px){#time{grid-template:auto auto auto/auto minmax(0,1fr)}#tl{grid-row:2}.acts{grid-column:1/-1}.acts .b{flex:1 1 auto;padding:0 8px}}
+</style>
+<section id="time"><output id="yr" for="sl">1660</output><p id="era"></p>
+<div class="acts"><button class="b a" id="go"><svg class="i fl"><path d="M7 4l11 7-11 7z"/></svg><span data-t="go"></span></button><button class="b f" id="bPlay" data-t="ages"></button><button class="b f" id="bList" data-t="list"></button></div>
+<div id="tl"><input id="sl" type="range" min="600" max="1660" value="1660" data-a="year"></div></section>
+<style>
+#site{background:var(--p);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+#sc{overflow-y:auto;padding:16px 18px 14px;flex:1;overscroll-behavior:contain;position:relative}
+#tg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14.5px;margin-bottom:8px;color:var(--soft)}#tg b{color:var(--ac);font-weight:600}
+#sc h2{font-size:clamp(25px,3.100vw,34px)}#pl{font-size:16px;margin-top:5px;display:flex;gap:7px;align-items:center;font-weight:500}#pl svg{width:19px;height:19px;color:var(--ac)}#ar{font:500 19px/1.5 "Reem Kufi",serif;color:var(--soft)}
+#au{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:center;background:var(--fill);border-radius:14px;padding:10px;margin-top:14px}#au>button{width:50px;height:50px;border-radius:50%;background:var(--ac);color:var(--acon);display:grid;place-items:center}#au>button.w{animation:pu 1.4s infinite}@keyframes pu{50%{transform:scale(1.09)}}#au b{font-weight:500;font-size:15.5px;line-height:1.3;display:block}#au .br{height:5px;border-radius:3px;background:var(--ln);margin-top:7px;overflow:hidden}#au .br i{display:block;height:100%;width:0;background:var(--ac)}
+#au small{font-size:14px;color:var(--soft);line-height:1.35;display:block}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px;font-size:14.5px;color:var(--soft);cursor:pointer}.ck input{width:20px;height:20px;accent-color:var(--ac);margin:0}
+#tx{margin-top:6px;font-size:16.5px;max-width:64ch}
+#parts{margin-top:18px}#parts h3,#rl h3{font-size:19px;margin-bottom:9px}#pb{display:flex;flex-wrap:wrap;gap:8px}#pb button{min-height:44px;padding:8px 14px;border-radius:11px;background:var(--fill);font-weight:500;font-size:15px;text-align:start;line-height:1.25}#pb button[aria-pressed=true]{background:var(--ac);color:var(--acon)}
+#pt{margin-top:10px;max-width:60ch}#pt:empty{display:none}
+#rl{margin-top:22px}#rl img{width:100%;border-radius:12px;display:block;max-height:420px;object-fit:cover}#rl p{font-size:13.5px;color:var(--soft);margin-top:6px;overflow-wrap:anywhere}#rl a{color:inherit}
+#fx{margin:20px 0 4px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 18px;border-top:2px solid var(--ln);padding-top:16px}#fx dt{font-size:14px;color:var(--soft);line-height:1.35}#fx dd{margin:0;font:700 24px/1.2 "Reem Kufi",sans-serif;overflow-wrap:anywhere}#fx dd.t{font-size:18px}#fx div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+#nx{display:flex;gap:8px;padding:9px 16px calc(9px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);align-items:center}#nx>span{flex:1;text-align:center;font-size:14px;color:var(--soft)}
+.goob #app{grid-template:minmax(0,46fr) minmax(0,54fr)/minmax(0,1fr)}
+@media(min-width:700px){.goob #app{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(300px,38vw,430px)}#sc{padding:26px 24px 16px}}
+</style>
+<aside id="site" hidden><div id="sc"><p id="tg"></p><h2 id="nm" tabindex="-1" style="outline:0"></h2><p id="ar" lang="ar"></p><p id="pl"><svg class="i"><path d="M11 20s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="11" cy="9" r="2.500"/></svg><span></span></p>
+<div id="au"><button id="ply"><svg class="i" id="pI"><path d="M7 4l11 7-11 7z"/></svg></button><div><b id="aL"></b><div class="br"><i id="aB"></i></div><small id="aN" hidden></small></div></div>
+<label class="ck"><input type="checkbox" id="aA" checked><span data-t="auto"></span></label>
+<p id="tx"></p><div id="parts"><h3 data-t="parts"></h3><div id="pb"></div><p id="pt"></p></div><dl id="fx"></dl><div id="rl" hidden><h3 data-t="real"></h3><img id="rI" alt=""><p id="rC"></p></div></div>
+<div id="nx"><button class="b ic f" id="pv" data-a="prev"><svg class="i fl"><path d="M14 5l-7 6 7 6"/></svg></button><span id="ct" dir="ltr"></span><button class="b a" id="nxb"><span></span><svg class="i fl"><path d="M8 5l7 6-7 6"/></svg></button></div></aside></div>
+<style>
+dialog{border:0;padding:0;background:var(--p);color:var(--ink);width:min(1040px,100vw);max-width:100vw;height:min(860px,100dvh);max-height:100dvh;overflow:hidden}dialog[open]{display:flex;flex-direction:column}@media(min-width:700px){dialog{border-radius:20px}}dialog::backdrop{background:#000b}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 18px 12px;flex-wrap:wrap}.dh h2{flex:1;min-width:max-content;font-size:27px}.sg{display:flex;background:var(--fill);border-radius:12px;padding:3px}.sg button{min-height:42px;padding:0 14px;border-radius:9px;font-weight:500;font-size:15px}.sg button[aria-pressed=true]{background:var(--ink);color:var(--p)}.db{overflow-y:auto;padding:4px 18px 26px;flex:1}
+#gr h3{font-size:20px;margin:20px 0 12px}#gr section:first-child h3{margin-top:4px}#gr .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 14px}#gr button{text-align:start;display:flex;flex-direction:column;gap:2px}#gr .im{aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:var(--fill);width:100%;margin-bottom:6px;position:relative}#gr img{width:100%;height:100%;display:block;object-fit:cover}#gr b{font-weight:600;line-height:1.25}#gr small{font-size:14px;line-height:1.35;color:var(--soft)}#gr small.c{color:var(--ink);font-weight:500}#gr em{position:absolute;inset-inline-start:8px;top:8px;background:#fff;color:#10212b;font-size:13px;font-style:normal;line-height:1;padding:6px 8px;border-radius:7px}
+#ab{max-width:70ch}#ab h3{font-size:20px;margin:22px 0 6px}#ab a{color:inherit;text-decoration-color:var(--ac);text-underline-offset:3px}#ab ul{margin:6px 0 0;padding-inline-start:20px;columns:2 260px}#ab li{margin-bottom:5px}
+</style>
+<dialog id="dl" aria-labelledby="dlh"><div class="dh"><h2 id="dlh" data-t="places"></h2><div class="sg"><button id="gC" data-t="byCat"></button><button id="gW" data-t="byCty"></button></div><button class="b f" data-x data-t="close"></button></div><div class="db"><div id="gr"></div></div></dialog>
+<dialog id="di" aria-labelledby="dih"><div class="dh"><h2 id="dih" data-t="about"></h2><button class="b f" data-x data-t="close"></button></div><div class="db"><div id="ab"></div></div></dialog>
+<script src="three-raad.js"></script><script src="goobaha.js"></script><script src="qoraal.js"></script><script src="dhismayaal.js"></script><script src="app.js"></script>
+</body></html>
