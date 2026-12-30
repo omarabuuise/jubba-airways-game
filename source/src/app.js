@@ -10,6 +10,7 @@ import { LANG, T, both, setLang, startI18n } from './i18n.js';
 import { createVoice } from './voice.js';
 import { TERM, buildTerminal, updateTerminal, setTerminalEnv, paved, floorY, inTerminal, termXZ } from './terminal.js';
 import { createFx } from './fx.js';
+import { createStrike, RANGES, armed } from './strike.js';
 import { createNearFolk } from './life.js';
 import { createJourney } from './journey.js';
 import { enrichCockpit } from './cockpit.js';
@@ -88,7 +89,8 @@ async function load() {
     $('loadMsg').textContent = steps[i][0]; $('loadBar').style.width = (i / steps.length * 100) + '%';
     await frame(); steps[i][1]();
   }
-  makeJourney(); nearFolk = createNearFolk(scene, Q); fx = createFx(scene, Q); $('loadMsg').textContent = 'Dressing the people…'; await ppl;
+  makeJourney(); nearFolk = createNearFolk(scene, Q); fx = createFx(scene, Q);
+  strike = createStrike(scene, { W, S, Q, fx, toast, both, sfx, type: () => acType, plane: () => plane, cam: () => camera.position, far: () => camera.far, water: env.isWater, course: c => setCourse(c), audio: () => ({ ac, master, noise: noiseBuf, muted }) }); $('loadMsg').textContent = 'Dressing the people…'; await ppl;
   $('loadBar').style.width = '100%'; $('loadMsg').textContent = 'Preparing flight…';
   await frame();
   if (renderer.shadowMap.enabled) scene.traverse(o => { if (o.isMesh && !o.isSprite) { o.receiveShadow = true; if (o.userData.cast || (Q === 'high' && o.isInstancedMesh && o.geometry.type === 'BoxGeometry')) o.castShadow = true; } });
@@ -201,6 +203,7 @@ function reset(kind, keepFlight) { reset0(kind, keepFlight); stand = kind === 'a
 function reset0(kind, keepFlight) {
   if (J && !J.starting) J.clear();
   if (troops) { troops.reset(); }
+  if (strike) strike.clear();
   Object.assign(S, newState());
   if (HELI()) return resetHeli(kind, keepFlight);
   if (!keepFlight && typeof FL !== 'undefined') { FL.on = false; FL.simRate = 1; S.fuel = null; }
@@ -237,13 +240,28 @@ function reset0(kind, keepFlight) {
   if (plane) updatePlane(0);
   prefill();
 }
+// weapons training: jump to the start of a range, buttons, and the score line
+function goRange(r) {
+  if (!r) r = RANGES.reduce((b, q) => Math.hypot(q.x - S.x, q.z - S.z) < Math.hypot(b.x - S.x, b.z - S.z) ? q : b);
+  if (!armed(acType)) useAircraft('f16'); reset('city'); const p = strike.begin(r); Object.assign(S, { x: p.x, z: p.z, y: p.y, psi: p.psi }); ap.hdg = Math.round(S.psi * R2D); ap.alt = Math.round(altNow() / 100) * 100; camS.heading = S.psi; resetView(); armIn = null; if (course) setCourse(null); updatePlane(0); prefill();
+  toast(both(r.so + ': KOR iyo HOOS ku toosi goobada, markay cagaar noqoto taabo BAM', r.name + ': put the ring on a target, tap BOMB when it turns green'), 6);
+}
+let armK = '', armIn = null;
+function armHud() {
+  const s = strike.st, on = armed(acType) && !walk && !J.busy() && !menuOpen && !S.crashed; document.body.classList.toggle('armed', on); if (!on) { armIn = null; return; }
+  if (s.in !== armIn) { if (camMode === 'chase') { if (s.in) { camS.pitch = .34; camS.dist = 34; } else resetView(); } armIn = s.in; } // on a range the camera sits higher, so the ring on the ground shows above the nose
+  const k = [s.bomb, s.msl, Math.floor(s.gun / 10), !!s.aimOn, !!s.lock, s.trig, s.in && s.in.id, s.in && s.in.left, LANG.v, acType].join(); if (k === armK) return; armK = k;
+  $('aBombN').textContent = s.bomb; $('aMslN').textContent = s.msl; $('aGunN').textContent = Math.floor(s.gun);
+  $('aBomb').classList.toggle('hot', !!s.aimOn && s.bomb > 0); $('aMsl').classList.toggle('hot', !!s.lock && s.msl > 0); $('aGun').classList.toggle('on', s.trig); $('arms').classList.toggle('safe', !s.in);
+  $('rngGo').hidden = !!s.in; $('rngIn').hidden = !s.in; if (s.in) $('rngIn').textContent = s.in.left ? both(s.in.so, s.in.name) + ' · ' + (s.in.T.length - s.in.left) + '/' + s.in.T.length : both('⭐ Waa la dhammeeyay!', '⭐ Range cleared!');
+}
 // teleported: build the nearest city blocks at once so nothing pops in
 function prefill() { if (cityMesh) { cityMesh.update(S.x, S.z, Q === 'low' ? 24 : 40); } }
 
 // ---------------- input ----------------
 const keys = new Set();
 const inp = { pitch: 0, roll: 0 }, stick = { x: 0, y: 0, active: false };
-let padYaw = 0, padArrow = false, lvlT = 0, lights = null, smokeOn = false, smokeT = 0, fx = null, taxiHint = 0, bumpT = 0;
+let padYaw = 0, padArrow = false, lvlT = 0, lights = null, smokeOn = false, smokeT = 0, fx = null, strike = null, taxiHint = 0, bumpT = 0;
 let padRoll = 0, tcMode = 'joy', padPitch = 0, touchBrake = false, touchRev = false, paused = false, muted = false, seatUp = false;
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
@@ -262,14 +280,14 @@ addEventListener('keydown', e => {
     KeyX: () => flaps(1), KeyZ: () => flaps(-1), KeyN: () => trim(-0.25), KeyH: () => trim(0.25), KeyO: toggleEng,
     Enter: () => J.car ? J.getOut() : J.cab || J.role !== 'pilot' ? J.use() : walk ? ($('wUse').hidden || nearestDoor() ? board() : J.use()) : leaveSeat(),
     BracketRight: () => setRate(Math.min(16, FL.simRate * 2)), BracketLeft: () => setRate(Math.max(1, FL.simRate / 2)),
-    Digit0: openQuick, Digit5: flares, Digit6: toggleSmoke, Digit7: levelWings, Digit3: cycleWx, Digit4: troopAction,
+    Digit0: openQuick, Digit5: flares, Digit6: toggleSmoke, Digit7: levelWings, Comma: () => strike.bomb(), Period: () => strike.missile(), Semicolon: () => strike.trigger(true), Digit3: cycleWx, Digit4: troopAction,
     Digit8: toggleAP, Digit9: toggleATHR, Digit2: () => setTod({ dawn: 'day', day: 'sunset', sunset: 'night', night: 'dawn' }[tod]),
     KeyV: toggleMap, KeyJ: toggleBld, KeyU: () => $('hud').classList.toggle('hideInst'), KeyP: togglePause, KeyM: toggleSound,
   }[k];
   if (act) act();
 });
-addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'Semicolon') strike.trigger(false); });
+addEventListener('blur', () => { keys.clear(); if (strike) strike.trigger(false); });
 
 function resetHeli(kind, keepFlight) {
   if (!keepFlight && typeof FL !== 'undefined') { FL.on = false; FL.simRate = 1; S.fuel = null; }
@@ -472,7 +490,7 @@ document.querySelectorAll('#wxSeg button').forEach(b => b.addEventListener('clic
 document.querySelectorAll('#voiceSeg button').forEach(b => b.addEventListener('click', () => { voiceOn = b.dataset.v === '1'; document.querySelectorAll('#voiceSeg button').forEach(x => x.classList.toggle('on', x === b)); }));
 $('repOk').addEventListener('click', () => { $('repPanel').hidden = true; }); tap('bPause', togglePause); tap('bSnd', toggleSound);
 tap('sEng', toggleEng); tap('sTroop', troopAction); tap('sExit', leaveSeat); tap('wBoard', board); tap('sPush', togglePush); tap('sPark', togglePark); tap('sGear', toggleGear); tap('sSpl', toggleSpl);
-tap('bSwap', openQuick); tap('sLvl', levelWings); tap('sEasy', toggleEasy); tap('sAbrk', cycleAbrk); tap('sLite', cycleLights); tap('sFlare', flares); tap('sSmoke', toggleSmoke); tap('sAB', burner);
+tap('bSwap', openQuick); tap('sLvl', levelWings); tap('sEasy', toggleEasy); tap('sAbrk', cycleAbrk); tap('sLite', cycleLights); tap('sFlare', flares); tap('sSmoke', toggleSmoke); tap('rngGo', () => goRange()); tap('sAB', burner);
 document.querySelectorAll('#thrTrack .det').forEach((d, i) => d.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (ap.athr) ap.athr = false; S.thr = [1, .8, 0][i]; startAudio(); }));
 tap('sFlapUp', () => flaps(-1)); tap('sFlapDn', () => flaps(1)); tap('sSeat', toggleSeat);
 function holdRepeat2(el, f) { let t; el.addEventListener('pointerdown', e => { e.preventDefault(); f(); t = setInterval(f, 140); }); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, () => clearInterval(t)); }
@@ -480,6 +498,8 @@ const holdRepeat = (id, f) => { let t; const el = $(id); el.addEventListener('po
 holdRepeat('sTrimUp', () => trim(0.25)); holdRepeat('sTrimDn', () => trim(-0.25));
 const hold = (id, set) => { const el = $(id); el.addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); set(true); el.setPointerCapture(e.pointerId); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => set(false)); };
 hold('sBrk', v => { touchBrake = v; });
+for (const [id, f] of [['aBomb', () => strike.bomb()], ['aMsl', () => strike.missile()]]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); f(); });
+hold('aGun', v => strike.trigger(v));
 const padHold = (id, k, val) => hold(id, v => { if (k === 'p') { padPitch = v ? val : 0; padArrow = v; } else padRoll = v ? val : 0; $(id).classList.toggle('on', v); if (v) apOff('Autopilot disconnected'); });
 hold('rudL', v => { padYaw = v ? -1 : 0; $('rudL').classList.toggle('on', v); }); hold('rudR', v => { padYaw = v ? 1 : 0; $('rudR').classList.toggle('on', v); });
 padHold('aUp', 'p', 1); padHold('aDn', 'p', -1); padHold('aLeft', 'r', -1); padHold('aRight', 'r', 1);
@@ -574,6 +594,7 @@ function updateCamera(dt) {
     camera.lookAt(tx + Math.sin(S.psi) * 6, ty, tz - Math.cos(S.psi) * 6);
   }
   if (camMode !== 'wing') camera.up.set(0, 1, 0);
+  if (strike && strike.st.shake > .01 && !CALM && !paused) { const a = strike.st.shake * (ck ? .05 : .5), t = performance.now() / 1000; camera.position.x += Math.sin(t * 31) * a; camera.position.y += Math.sin(t * 37 + 1) * a; }
   camera.updateProjectionMatrix();
   const sk = skyMat.userData.mesh; sk.position.copy(camera.position); sk.scale.setScalar(camera.far * 0.8);
 }
@@ -711,7 +732,7 @@ function updateHud() {
   const fk = f.map(a => a.join(':')).join(','); if (fk !== flagsK) { flagsK = fk; $('flags').innerHTML = f.map(([c, t]) => `<span class="${c}">${t}</span>`).join(''); }
   // status + location
   $('status').textContent = statusText(kt, altFt, hdg);
-  $('city').textContent = locationName();
+  $('city').textContent = strike && strike.st.near && strike.st.dist < 4200 && !walk && !J.car ? both(strike.st.near.so, strike.st.near.name) : locationName();
   if (course) {
     $('crsInfo').textContent = `${(dist / 1852).toFixed(1)} nm · ${String(Math.round(brg)).padStart(3, '0')}°`;
     if (dist < 500 && !arrivedShown) { arrivedShown = true; toast('Arrived over ' + course.name, 3); }
@@ -931,7 +952,7 @@ function toggleMap() {
 }
 function renderList() {
   document.querySelectorAll('#navTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === navTab));
-  const items = navTab === 'places' ? W.PLACES : navTab === 'districts' ? W.DISTRICTS : navTab === 'cities' ? S2.TOWNS : W.STREETS;
+  const items = navTab === 'places' ? [...(armed(acType) ? RANGES.map(q => ({ name: '🎯 ' + both(q.so, q.name), x: q.x, z: q.z, range: q })) : []), ...W.PLACES] : navTab === 'districts' ? W.DISTRICTS : navTab === 'cities' ? S2.TOWNS : W.STREETS;
   const L = $('navList'); L.innerHTML = '';
   items.forEach(it => {
     const p = it.pts ? it.pts[Math.floor(it.pts.length / 2)] : it;
@@ -939,7 +960,7 @@ function renderList() {
     const nm = document.createElement('b'); nm.style.fontWeight = '600'; nm.textContent = it.name;
     const ds = document.createElement('span'); ds.textContent = (Math.hypot(p.x - S.x, p.z - S.z) / 1852).toFixed(1) + ' nm';
     b.append(nm, ds); if (sel && sel.name === it.name) b.classList.add('on');
-    b.onclick = () => { select({ name: it.name, x: p.x, z: p.z, pts: it.pts, ap: it.ap, town: it.r ? it : null }); mv.cx = p.x; mv.cz = p.z; mv.ppm = it.r ? 0.012 : Math.max(mv.ppm, 0.12); renderList(); drawMap(); };
+    b.onclick = () => { select({ name: it.name, x: p.x, z: p.z, pts: it.pts, ap: it.ap, town: it.r ? it : null, range: it.range }); mv.cx = p.x; mv.cz = p.z; mv.ppm = it.r ? 0.012 : Math.max(mv.ppm, 0.12); renderList(); drawMap(); };
     L.append(b);
   });
 }
@@ -949,10 +970,10 @@ $('mapN').addEventListener('click', () => { mv.cx = S.x; mv.cz = S.z; drawMap();
 $('mzIn').addEventListener('click', () => { mv.ppm = clamp(mv.ppm * 1.5, 0.00025, 1.5); drawMap(); });
 $('mzOut').addEventListener('click', () => { mv.ppm = clamp(mv.ppm / 1.5, 0.00025, 1.5); drawMap(); });
 $('setCrs').addEventListener('click', () => { if (sel) { setCourse(sel); toast('Course set · steer toward the gold marker', 2.5); closePanels(); } });
-$('startHere').addEventListener('click', () => { if (sel && sel.town) { reset(sel.town); closePanels(); } });
+$('startHere').addEventListener('click', () => { if (sel && sel.range) { goRange(sel.range); closePanels(); } else if (sel && sel.town) { reset(sel.town); closePanels(); } });
 $('clrCrs').addEventListener('click', () => { setCourse(null); select(null); renderList(); drawMap(); });
 function select(s) {
-  sel = s; $('selCard').hidden = !s; $('startHere').hidden = !(s && s.ap);
+  sel = s; $('selCard').hidden = !s; $('startHere').hidden = !(s && (s.ap || s.range));
   if (s) { $('selName').textContent = s.name; const ll = W.toLL(s.x, s.z), d = Math.hypot(s.x - S.x, s.z - S.z); const b = (Math.atan2(s.x - S.x, -(s.z - S.z)) * R2D + 360) % 360; $('selInfo').textContent = `${ll.lat.toFixed(4)}°N ${ll.lon.toFixed(4)}°E · ${(d / 1852).toFixed(1)} nm · ${String(Math.round(b)).padStart(3, '0')}°`; }
 }
 function setCourse(c) { course = c ? { ...c } : null; $('course').hidden = !course; if (course) $('crsName').textContent = course.name; beacon.visible = !!course; if (course) beacon.position.set(course.x, 0, course.z); arrivedShown = false; drawMap(); }
@@ -1011,6 +1032,7 @@ function drawMap() {
     x.fillStyle = '#1a5fb4'; x.beginPath(); x.arc(sx, sy, 4, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.stroke();
     if (mv.ppm > 0.06 || p === W.PLACES[0]) { x.fillStyle = sat ? '#fff' : '#203040'; if (sat) { x.shadowColor = '#000'; x.shadowBlur = 3; } x.textAlign = 'left'; const tw = x.measureText(p.name).width, bx = [sx, sy - 8, sx + 12 + tw, sy + 8]; if (!used.some(u => bx[0] < u[2] && bx[2] > u[0] && bx[1] < u[3] && bx[3] > u[1])) { used.push(bx); x.fillText(p.name, sx + 7, sy); } x.shadowBlur = 0; x.textAlign = 'center'; }
   }
+  for (const q of RANGES) { const [sx, sy] = m2s(q.x, q.z); if (mv.ppm < .003 || sx < -60 || sx > mW + 60 || sy < -30 || sy > mH + 30) continue; for (const [a, c] of [[11, '#d23b2e'], [7.5, '#fff'], [4, '#d23b2e']]) { x.fillStyle = c; x.beginPath(); x.arc(sx, sy, a, 0, 7); x.fill(); } x.fillStyle = sat ? '#fff' : '#203040'; x.font = '700 12px Inter, system-ui, sans-serif'; x.textAlign = 'left'; x.fillText(both(q.so, q.name), sx + 15, sy); x.textAlign = 'center'; }
   // selection pin
   const pin = (p, c) => { const [sx, sy] = m2s(p.x, p.z); x.fillStyle = c; x.beginPath(); x.moveTo(sx, sy); x.arc(sx, sy - 16, 8, Math.PI * 0.8, Math.PI * 2.2); x.closePath(); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(sx, sy - 16, 3, 0, 7); x.fill(); };
   if (course) pin(course, '#f5b82e'); if (sel && !sel.pts && (!course || sel.name !== course.name || sel.x !== course.x)) pin(sel, '#e8902a');
@@ -1422,7 +1444,7 @@ function walkCamera(dt) {
 // ================= main menu & settings =================
 let menuOpen = false;
 function openMenu() { menuOpen = true; closePanels(); $('menuPanel').hidden = false; $('hud').style.visibility = 'hidden'; if (!walk && S.onGround && Math.abs(S.V) < 1) {} document.querySelectorAll('#menuPanel [data-ac]').forEach(b => b.classList.toggle('on', b.dataset.ac === acType)); }
-function closeMenu() { menuOpen = false; $('menuPanel').hidden = true; $('hud').style.visibility = ''; }
+function closeMenu() { menuOpen = false; $('menuPanel').hidden = true; $('hud').style.visibility = ''; requestAnimationFrame(setupHud); }
 document.querySelectorAll('#menuPanel [data-ac]').forEach(b => b.addEventListener('click', () => { if (b.dataset.ac !== acType) { useAircraft(b.dataset.ac); reset('apron'); } document.querySelectorAll('#menuPanel [data-ac]').forEach(x => x.classList.toggle('on', x === b)); }));
 const mtap = (id, f) => $(id).addEventListener('click', () => { startAudio(); f(); });
 mtap('mFree', () => { closeMenu(); reset('runway'); });
@@ -1576,7 +1598,7 @@ function loop(now) {
   if (apt && apt.windsock) { const yaw = -((windFrom + 180) * D2R) + Math.PI / 2; for (const sk of [apt.windsock, apt.windsock2]) { sk.rotation.y = yaw + Math.sin(t * 3) * 0.08; sk.rotation.z = -Math.max(0, 0.9 - windKt / 25); } }
   if (clouds) clouds.update(camera.position.x, camera.position.z, dt, S.wind || { x: 0, z: 0 });
   if (rain) rain.update(camera.position, paused ? 0 : dt, S.wind || { x: 0, z: 0 });
-  stormUpdate(dt); fxUpdate(paused ? 0 : dt);
+  stormUpdate(dt); strike.update(paused || !$('navPanel').hidden ? 0 : dt, !walk && !J.busy() && !menuOpen && !pilotOpen); armHud(); fxUpdate(paused ? 0 : dt);
   updateEnvMap();
   if (sun.castShadow) { const fo = J.car || walk, cx = pilotOpen ? model.position.x : fo ? fo.x : S.x, cz = pilotOpen ? model.position.z : fo ? fo.z : S.z, want = pilotOpen ? 9 : J.car ? 75 : walk ? 42 : clamp(95 + S.y * 1.5, 95, 620); if (Math.abs(want / shExt - 1) > .12) { shExt = want; const c = sun.shadow.camera; c.left = c.bottom = -shExt; c.right = c.top = shExt; c.updateProjectionMatrix(); sun.shadow.normalBias = clamp(shExt / 900, .015, .8); sun.shadow.bias = -0.00002 - shExt * 4e-7; }
     const q = 2 * shExt / sun.shadow.mapSize.x * 8, ahead = fo || pilotOpen ? 0 : shExt * .35, hx = Math.sin(camS.heading) * ahead, hz = -Math.cos(camS.heading) * ahead; sun.target.position.set(Math.round((cx + hx) / q) * q, 0, Math.round((cz + hz) / q) * q); sun.position.copy(skyMat.uniforms.sun.value).multiplyScalar(2000).add(sun.target.position); sun.target.updateMatrixWorld(); }
@@ -1585,6 +1607,7 @@ function loop(now) {
   if (toastT && now > toastT) { $('toast').classList.remove('show'); toastT = 0; }
   if (!$('navPanel').hidden && (Math.floor(t * 4) !== Math.floor((t - dt) * 4))) drawMap();
   renderer.render(scene, camera);
+  { const v = !!strike.st.view && !menuOpen, el = $('hitCam'); if (el.hidden === v) { el.hidden = !v; document.body.classList.toggle('hitv', v); } if (v) { const b = el.getBoundingClientRect(); strike.pip(renderer, { x: b.left, y: innerHeight - b.bottom, w: b.width, h: b.height, W: innerWidth, H: innerHeight }); } }
 }
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -1592,7 +1615,7 @@ addEventListener('resize', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ac) ac.suspend().catch(() => {}); else if (ac && !muted) ac.resume().catch(() => {}); });
 
-window.__dbg = { get S() { return S; }, SITTERS, lineup: (L, X = 20, Z = 22) => { const g = new THREE.Group(); L.forEach((o, i) => { const q = buildPerson(o), p = termXZ(X + i * .95, Z); q.position.set(p.x, .11, p.z); q.rotation.y = -RWH + Math.PI / 2 + Math.PI + (o.ry || 0); const P = q.userData.person; P.mode = o.mode || 'idle'; for (let k = 0; k < 30; k++) P.update(.05, o.v || 0); q.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.add(q); }); scene.add(g); return L.length; }, loc: () => { const { u, v } = W.toUV(walk.x, walk.z); return [+(u - 1600).toFixed(1), +(440 - v).toFixed(1), +(walk.y || 0).toFixed(2), walk.hall]; }, walkTo: (X, Z, n) => { const p = termXZ(X, Z); keys.add('KeyW'); keys.add('ShiftLeft'); for (let i = 0; i < n * 10; i++) { if (Math.hypot(p.x - walk.x, p.z - walk.z) < .5) break; walk.psi = Math.atan2(p.x - walk.x, -(p.z - walk.z)); walkUpdate(.05); } keys.delete('KeyW'); keys.delete('ShiftLeft'); return window.__dbg.loc(); }, shot: c => { S.parking = true; updatePlane(0); camera.near = .1; camera.fov = 62; camera.position.set(c[0], c[1], c[2]); camera.up.set(0, 1, 0); camera.lookAt(c[3], c[4], c[5]); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const sk = skyMat.userData.mesh; sk.position.copy(camera.position); sk.scale.setScalar(camera.far * .8); for (let i = 0; i < 12; i++) updateTerminal(.05, camera.position, false, true); updateEnvMap(); if (sun.castShadow) { const h = 90, k = sun.shadow.camera; k.left = k.bottom = -h; k.right = k.top = h; k.updateProjectionMatrix(); sun.target.position.set((c[0] + c[3]) / 2, 0, (c[2] + c[5]) / 2); sun.position.copy(skyMat.uniforms.sun.value).multiplyScalar(2000).add(sun.target.position); sun.target.updateMatrixWorld(); } renderer.render(scene, camera); }, cityFill: (x, z) => { for (let i = 0; i < 40; i++) cityMesh.update(x, z, 30); }, info: () => ({ pend: cityMesh.pending, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries }),  get troops() { return troops; }, troopAction, acSpec, forceBolt: () => { boltT = 0; stormUpdate(0.016); }, exitAircraft, leaveSeat, board, get J() { return J; }, wkeys, goTerminal, toggleTerminal, termXZ, get apt() { return apt; }, get walk() { return walk; }, startFlight, startTutorial, openPlanner, FL, setRate, useAircraft, get acType() { return acType; }, W, mv, camS, setWeather, get SET() { return SET; }, ap, setTod, toggleAP, get ground() { return ground; } };
+window.__dbg = { get strike() { return strike; }, goRange, RANGES, get S() { return S; }, SITTERS, lineup: (L, X = 20, Z = 22) => { const g = new THREE.Group(); L.forEach((o, i) => { const q = buildPerson(o), p = termXZ(X + i * .95, Z); q.position.set(p.x, .11, p.z); q.rotation.y = -RWH + Math.PI / 2 + Math.PI + (o.ry || 0); const P = q.userData.person; P.mode = o.mode || 'idle'; for (let k = 0; k < 30; k++) P.update(.05, o.v || 0); q.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.add(q); }); scene.add(g); return L.length; }, loc: () => { const { u, v } = W.toUV(walk.x, walk.z); return [+(u - 1600).toFixed(1), +(440 - v).toFixed(1), +(walk.y || 0).toFixed(2), walk.hall]; }, walkTo: (X, Z, n) => { const p = termXZ(X, Z); keys.add('KeyW'); keys.add('ShiftLeft'); for (let i = 0; i < n * 10; i++) { if (Math.hypot(p.x - walk.x, p.z - walk.z) < .5) break; walk.psi = Math.atan2(p.x - walk.x, -(p.z - walk.z)); walkUpdate(.05); } keys.delete('KeyW'); keys.delete('ShiftLeft'); return window.__dbg.loc(); }, shot: c => { S.parking = true; updatePlane(0); camera.near = .1; camera.fov = 62; camera.position.set(c[0], c[1], c[2]); camera.up.set(0, 1, 0); camera.lookAt(c[3], c[4], c[5]); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const sk = skyMat.userData.mesh; sk.position.copy(camera.position); sk.scale.setScalar(camera.far * .8); for (let i = 0; i < 12; i++) updateTerminal(.05, camera.position, false, true); updateEnvMap(); if (sun.castShadow) { const h = 90, k = sun.shadow.camera; k.left = k.bottom = -h; k.right = k.top = h; k.updateProjectionMatrix(); sun.target.position.set((c[0] + c[3]) / 2, 0, (c[2] + c[5]) / 2); sun.position.copy(skyMat.uniforms.sun.value).multiplyScalar(2000).add(sun.target.position); sun.target.updateMatrixWorld(); } renderer.render(scene, camera); }, cityFill: (x, z) => { for (let i = 0; i < 40; i++) cityMesh.update(x, z, 30); }, info: () => ({ pend: cityMesh.pending, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries }),  get troops() { return troops; }, troopAction, acSpec, forceBolt: () => { boltT = 0; stormUpdate(0.016); }, exitAircraft, leaveSeat, board, get J() { return J; }, wkeys, goTerminal, toggleTerminal, termXZ, get apt() { return apt; }, get walk() { return walk; }, startFlight, startTutorial, openPlanner, FL, setRate, useAircraft, get acType() { return acType; }, W, mv, camS, setWeather, get SET() { return SET; }, ap, setTod, toggleAP, get ground() { return ground; } };
 // ---------------- talking to the first officer ----------------
 const TOWN_SO = { Hargeisa: 'hargeysa', Burao: 'burco', Berbera: 'berbera', Borama: 'boorama', Erigavo: 'ceerigaabo', 'Las Anod': 'laascaanood|lascanod', Bosaso: 'boosaaso|bosaaso', Qardho: 'qardho', Garowe: 'garoowe', Galkayo: 'gaalkacyo|galkacyo', Hobyo: 'hobyo', Dhusamareb: 'dhuusamareeb', Adado: 'cadaado', Beledweyne: 'beledweyne|baladweyne', Jowhar: 'jowhar', Balcad: 'balcad', Afgooye: 'afgooye', Merca: 'marka|merka', Barawe: 'baraawe', Baidoa: 'baydhabo|baidabo', Bardera: 'baardheere', Luuq: 'luuq', Kismayo: 'kismaayo', Jilib: 'jilib', Eyl: 'eyl', Zeila: 'saylac', Dolow: 'doolow' };
 const vfold = t => t.toLowerCase().replace(/dh/g, 'd').replace(/kh|x/g, 'h').replace(/c(?!h)/g, '').replace(/q/g, 'k').replace(/w/g, 'u').replace(/y/g, 'i').replace(/[^a-z ]/g, '').replace(/([a-z])\1+/g, '$1');
@@ -1621,7 +1644,7 @@ function voiceRun(u) {
     case 'fwd': case 'back': if (air || W_) return B('Dhulka marka aan joogno ayay shaqaysaa.', 'That works on the ground.'); S.thr = 0; S.parking = false; S.engOn = true; steer({ dr: id === 'fwd' ? 1 : -1, t: 6 }); return id === 'fwd' ? B('Horay ayaan u soconaynaa.', 'Rolling forward.') : B('Gadaal ayaan u soconaynaa.', 'Backing up.');
     case 'altq': return B(`Waxaan joognaa ${soNum(sayAlt())} fuudh, ${soNum(Math.round(sayAlt() * .3048))} mitir.`, `We are at ${sayAlt()} feet.`); case 'fuelq': return S.fuel == null ? B('Shidaalku wuu buuxaa.', 'Fuel is full.') : B(`Shidaalku waa ${soNum(Math.round(S.fuel))} kiilo.`, `Fuel is ${Math.round(S.fuel)} kilograms.`);
     case 'whereq': { const n = walk ? placeName(walk.x, walk.z) : locationName(); return B(`Waxaan joognaa ${n}.`, `We are at ${n}.`); }
-    case 'lightOn': lights = true; return B('Nalalka waa shidan yihiin.', 'Lights on.'); case 'lightOff': lights = false; return B('Nalalka waa la damiyay.', 'Lights off.'); case 'smoke': toggleSmoke(); return smokeOn ? B('Qiiq buluug iyo caddaan ah!', 'Smoke on!') : B('Qiiqa waan damiyay.', 'Smoke off.'); case 'flares': flares(); return acSpec().mil && air ? B('Flares waa la tuuray!', 'Flares away!') : B('Flares waxaa leh diyaaradaha ciidanka marka ay hawada joogaan.', 'Flares work in Air Force aircraft in flight.');
+    case 'lightOn': lights = true; return B('Nalalka waa shidan yihiin.', 'Lights on.'); case 'lightOff': lights = false; return B('Nalalka waa la damiyay.', 'Lights off.'); case 'bomb': if (W_) return B('Marka hore diyaaradda fuul.', 'Get in the aircraft first.'); { const q = strike.st.bomb; strike.bomb(); return strike.st.bomb < q ? B('Bam waa la tuuray!', 'Bomb away!') : strike.st.in ? B('Wali maya, sug goobada cagaaran.', 'Not yet, wait for the green ring.') : B('Hubku wuxuu ka shaqeeyaa goobaha tababarka oo keliya.', 'Weapons work only on the training ranges.'); } case 'missile': if (W_) return B('Marka hore diyaaradda fuul.', 'Get in the aircraft first.'); { const q = strike.st.msl; strike.missile(); return strike.st.msl < q ? B('Gantaal waa la riday!', 'Missile away!') : strike.st.in ? B('Bartilmaameed ma qabsan. Afka u jeedi.', 'No lock yet. Point the nose at a target.') : B('Hubku wuxuu ka shaqeeyaa goobaha tababarka oo keliya.', 'Weapons work only on the training ranges.'); } case 'range': if (W_) return B('Marka hore diyaaradda fuul.', 'Get in the aircraft first.'); goRange(); return B('Waa goobta tababarka, Kabtan. Hubku waa diyaar.', 'Training range, Captain. Weapons are ready.'); case 'smoke': toggleSmoke(); return smokeOn ? B('Qiiq buluug iyo caddaan ah!', 'Smoke on!') : B('Qiiqa waan damiyay.', 'Smoke off.'); case 'flares': flares(); return acSpec().mil && air ? B('Flares waa la tuuray!', 'Flares away!') : B('Flares waxaa leh diyaaradaha ciidanka marka ay hawada joogaan.', 'Flares work in Air Force aircraft in flight.');
     case 'cockpit': setCam('cockpit'); return B('Waa kan cockpit-ka.', 'Cockpit view.'); case 'outside': setCam('chase'); return B('Waa tan dibadda.', 'Outside view.'); case 'camera': cycleCam(); return B('Kamarad kale.', 'Next camera.');
     case 'day': case 'night': case 'sunset': case 'dawn': setTod(id); return B({ day: 'Waa maalin.', night: 'Waa habeen.', sunset: 'Waa fiid.', dawn: 'Waa waaberi.' }[id], { day: 'Daytime.', night: 'Night time.', sunset: 'Sunset.', dawn: 'Dawn.' }[id]); case 'rain': case 'storm': case 'fog': case 'clear': setWeather(id); return B({ rain: 'Roob ayaa da’aya.', storm: 'Duufaan ayaa timid. Suunka xir!', fog: 'Ceeryaan.', clear: 'Cirku wuu caddaaday.' }[id], { rain: 'It is raining.', storm: 'A storm is coming. Fasten your belt!', fog: 'Fog.', clear: 'Clear sky.' }[id]);
     case 'pause': if (!paused) togglePause(); return B('Waa hakad. Dheh “Sii wad”.', 'Paused. Say “Continue”.'); case 'resume': if (paused) togglePause(); return B('Waan sii wadnaa.', 'Continuing.'); case 'menu': openMenu(); return B('Bogga hore.', 'Main menu.'); case 'map': toggleMap(); return B('Waa kan khariidadda.', 'Here is the map.'); case 'settings': openSettings(); return B('Waa tan dejinta.', 'Settings.'); case 'mute': setTimeout(() => { if (!muted) toggleSound(); }, 900); return B('Waan aamusayaa.', 'Going quiet.');
