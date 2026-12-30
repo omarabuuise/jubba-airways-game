@@ -8,6 +8,8 @@ export const FLAPS = [0, 1, 5, 15, 30, 40];
 const FLAP_CL = [0, 0.22, 0.42, 0.62, 0.86, 1.0];
 export const AIRCRAFT = {
   b737: { m: 68000, S: 124.6, CL0: 0.3, CLa: 5.4, CD0: 0.021, k: 0.046, Tmax: 236000, idleT: 9000, aStall: 14 * D2R, wheelbase: 13.9, maxKt: 330, fuelMax: 18000, burn: 0.9 },
+  b777: { m: 250000, S: 436, CL0: 0.32, CLa: 5.4, CD0: 0.020, k: 0.043, Tmax: 880000, idleT: 26000, aStall: 14 * D2R, wheelbase: 31, maxKt: 350, fuelMax: 145000, burn: 3.4, agile: 0.72 },
+  a380: { m: 420000, S: 845, CL0: 0.32, CLa: 5.3, CD0: 0.020, k: 0.044, Tmax: 1300000, idleT: 38000, aStall: 14 * D2R, wheelbase: 30, maxKt: 340, fuelMax: 250000, burn: 6, agile: 0.6 },
   c130: { m: 52000, S: 162, CL0: 0.35, CLa: 5.6, CD0: 0.03, k: 0.045, Tmax: 150000, idleT: 4000, aStall: 15 * D2R, wheelbase: 9.8, maxKt: 300, fuelMax: 20000, burn: 0.75, agile: 0.8 },
   f16:  { m: 12000, S: 27.9, CL0: 0.05, CLa: 3.7, CD0: 0.021, k: 0.11, Tmax: 125000, idleT: 2500, aStall: 25 * D2R, wheelbase: 4.0, maxKt: 750, fuelMax: 3200, burn: 1.0, agile: 2.8 },
   c17:  { m: 190000, S: 353, CL0: 0.32, CLa: 5.3, CD0: 0.023, k: 0.05, Tmax: 640000, idleT: 18000, aStall: 14 * D2R, wheelbase: 20, maxKt: 350, fuelMax: 60000, burn: 2.8, agile: 0.7 },
