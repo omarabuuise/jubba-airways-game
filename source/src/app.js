@@ -434,7 +434,7 @@ function stormUpdate(dt) {
   setTimeout(() => sfx('thunder', Math.max(0.3, 1 - d / 7000)), d / 340 * 1000 * 0.5);
 }
 function setWeather(w, quiet) {
-  wx = WEATHER[w] ? w : 'clear'; SET.weather = wx; saveSet(); const P_ = WEATHER[wx];
+  wx = WEATHER[w] ? w : 'clear'; if (!quiet) { SET.weather = wx; saveSet(); } const P_ = WEATHER[wx];
   windKt = P_.wind; windFrom = (40 + Math.random() * 40 + (wx === 'dust' ? 180 : 0)) % 360; applyEnv();
   document.querySelectorAll('#wxSeg button').forEach(b => b.classList.toggle('on', b.dataset.wx === wx));
   if (!quiet) toast('Weather: ' + P_.name + ' · wind ' + String(Math.round(windFrom)).padStart(3, '0') + '° at ' + windKt + ' kt', 2.5);
@@ -1630,10 +1630,15 @@ function jumpNear() {
   toast(both('Waad u dhowdahay ' + T(course.name) + '. Toos u soco, awoodda yaree, kadib deg.', 'Close to ' + course.name + '. Go straight, reduce power and land.'), 6);
 }
 function regionalParking(dt) { regT -= dt; if (regT > 0) return; regT = .7; const far = Q === 'low' ? 1500 : 3200; for (const g of parked) g.visible = Math.hypot(g.position.x - camera.position.x, g.position.y - camera.position.y, g.position.z - camera.position.z) < far; for (const t of S2.TOWNS) if (t.ap && !regDone.has(t.name) && Math.hypot(t.ap.x - S.x, t.ap.z - S.z) < 9000) { regDone.add(t.name); const types = [['atr', -120], ['uh', 10], ['mi17', 80]]; for (const [ty, u] of types) { const g = makePlane(ty), s = Math.sin(t.ap.hdg), c = Math.cos(t.ap.hdg); g.userData.parked = true; g.position.set(t.ap.x - c * 200 + s * u, GH + GEAR_H, t.ap.z - s * 200 - c * u); g.rotation.y = -(t.ap.hdg + Math.PI / 2); scene.add(g); parked.push(g); if (renderer.shadowMap.enabled) g.traverse(o => { if (o.isMesh) o.castShadow = !o.material.transparent; }); g.userData.col = parkCollider(g.position.x, g.position.z, AC[ty].heli ? .45 : 1); } break; } }
+let menuNT = -9, menuNdc = 0;
 function menuCamera(t) {
-  const a = t * 0.08, r = { atr: 30, bizjet: 33, vip: 15, b737: 42, b777: 78, a380: 88, c130: 44, c17: 62, mig: 20, f16: 21, mi17: 26, uh: 19, scout: 13 }[acType] || 36;
-  camera.position.set(S.x + Math.sin(a) * r, 7 + Math.sin(t * 0.13) * 2, S.z + Math.cos(a) * r); camera.up.set(0, 1, 0);
+  // front quarter of the aircraft, swinging slowly; the F-16 stands in its shelter, so it is seen through the door
+  const f = S.psi + (acType === 'f16' ? .2 + .12 * Math.sin(t * .11) : .72 + .4 * Math.sin(t * .11)), a = Math.PI - f, r = { atr: 30, bizjet: 33, vip: 15, b737: 42, b777: 78, a380: 88, c130: 44, c17: 62, mig: 20, f16: 25, mi17: 26, uh: 19, scout: 13 }[acType] || 36;
+  camera.position.set(S.x + Math.sin(a) * r, (acType === 'f16' ? 4 : 7) + Math.sin(t * 0.13) * (acType === 'f16' ? .8 : 2), S.z + Math.cos(a) * r); camera.up.set(0, 1, 0);
   camera.lookAt(S.x, 3, S.z); camera.fov = 50; camera.near = 0.5; camera.updateProjectionMatrix();
+  // the aircraft stands in the free space beside the menu, not behind it
+  if (t - menuNT > .4 || t < menuNT) { menuNT = t; const b = document.querySelector('#menuPanel .mm').getBoundingClientRect(); menuNdc = innerWidth > innerHeight && b.width ? clamp((b.right + innerWidth) / innerWidth - 1, 0, .5) : 0; }
+  if (menuNdc) camera.rotateOnWorldAxis(UP, Math.atan(menuNdc * camera.aspect * Math.tan(25 * Math.PI / 180)));
   const sk = skyMat.userData.mesh; sk.position.copy(camera.position); sk.scale.setScalar(camera.far * 0.8); P.cockpit.visible = false;
 }
 
@@ -1689,7 +1694,7 @@ function loop(now) {
   if (cityLife && cityLife.group.visible && !paused) cityLife.update(dt, camera.position.x, camera.position.z);
   if (baseLife && !paused) baseLife.update(dt, t, camera.position);
   if (troops && !paused) { troops.update(dt); if (HELI()) updTroopBtn(); }
-  { const hgt = Math.max(0, S.y); scene.fog.far = fogBase + hgt * 60; scene.fog.near = 5000 + hgt * 8; }
+  { const hgt = Math.max(0, S.y); const far = fogBase + hgt * 60; scene.fog.far = menuOpen ? Math.max(far, 3200) : far; scene.fog.near = Math.min(5000 + hgt * 8, scene.fog.far * .13); }
   if (!J.ownsPhysics()) announce(dt);
   updatePlane(t);
   regionalParking(dt); doorTags();
