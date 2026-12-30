@@ -245,6 +245,8 @@ body.walking #pbtn{display:none!important}
   </div>
   <div id="hitCam" class="inst" hidden><span>CAMERA</span></div>
   <div id="rng" class="inst"><button id="rngGo"><span aria-hidden="true" data-raw>🎯</span><span>Go to range</span></button><div id="rngIn" data-raw hidden></div></div>
+  <div id="carL" aria-label="Steering"><button id="cL" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button id="cR" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div id="carR"><div class="cb"><button id="cRev"><span>REVERSE</span></button><button id="cBrk"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="3"/><path d="M9 10v4M12 10v4M15 10v4"/></svg><span>BRAKE</span></button></div><button id="cGas"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="3"/><path d="M10.500 8h3M10.500 12h3M10.500 16h3"/></svg><span>GAS</span></button></div>
   <div id="pbtn" class="inst" hidden>
     <button id="bUp" aria-label="Nose up, climb"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>UP</span></button>
     <button id="bDn" aria-label="Nose down, descend"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>DOWN</span></button>
@@ -329,7 +331,7 @@ body.walking #pbtn{display:none!important}
 .warnline{margin:0 0 12px;color:var(--amber);font-size:13px}
 </style>
 <div id="ctrlPanel" class="panel" hidden><div class="box glass">
-  <div class="ph"><h2>Flight controls</h2><span class="code">MGQ</span><span class="code" style="color:#3ddc84;border-color:#3ddc84">v15.1</span><span class="sp"></span><button class="btn" id="oMenu">Main menu</button><button class="btn" id="oSet">Settings</button><button class="btn pri" data-close>Back to Flight</button></div>
+  <div class="ph"><h2>Flight controls</h2><span class="code">MGQ</span><span class="code" style="color:#3ddc84;border-color:#3ddc84">v15.2</span><span class="sp"></span><button class="btn" id="oMenu">Main menu</button><button class="btn" id="oSet">Settings</button><button class="btn pri" data-close>Back to Flight</button></div>
   <div class="starts">
     <button class="btn" data-start="runway">Runway 05</button>
     <button class="btn" data-start="apron">Restart at Apron</button>
@@ -531,7 +533,7 @@ body:not(.touch) #rud{display:none}body.walking #rud{display:none!important}
 </div>
 <div id="vcBub" class="glass" hidden><i class="ava"></i><span data-raw></span></div>
 <div id="menuPanel" hidden><div class="mm">
-  <div class="brand"><div class="lg"><img id="menuLogo" alt="Jubba Airways logo"></div><div><b>JUBBA AIRWAYS</b><span style="color:#8aa2b8;font-size:12px">Flight simulator · v15.1</span></div></div>
+  <div class="brand"><div class="lg"><img id="menuLogo" alt="Jubba Airways logo"></div><div><b>JUBBA AIRWAYS</b><span style="color:#8aa2b8;font-size:12px">Flight simulator · v15.2</span></div></div>
   <h1>Jubba Airways <span>Game</span></h1>
   <p class="tag">Fly the Jubba fleet across Mogadishu, Somalia and the world.</p>
   <div class="seg langSeg" role="group" aria-label="Language" data-raw><button type="button" data-lang="so">Soomaali</button><button type="button" data-lang="en">English</button></div>
@@ -563,7 +565,7 @@ body:not(.touch) #rud{display:none}body.walking #rud{display:none!important}
     <button class="mbtn" id="pxHere" data-for="pax"><svg viewBox="0 0 24 24"><path d="M4 16v-4l2-5h12l2 5v4M4 16h16M6.500 16v2.500M17.500 16v2.500M4 12h16"/></svg><span><b>I am in Mogadishu</b><small>Gaari iyo hotel kirayso</small></span></button>
     <div class="row2"><button class="mbtn" id="pxLook"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.800"/><path d="M5 21c.6-4.400 3.400-6.500 7-6.500s6.400 2.100 7 6.500"/></svg><span><b>Design me</b><small>Face, clothes</small></span></button><button class="mbtn" id="pxSet"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span><b>Settings</b></span></button></div>
   </div>
-  <div class="foot"><span>Prepared by <b>Sayid Omar</b></span><button id="mLog" class="flink">Logbook</button><span>v15.1</span></div>
+  <div class="foot"><span>Prepared by <b>Sayid Omar</b></span><button id="mLog" class="flink">Logbook</button><span>v15.2</span></div>
 </div></div>
 <div id="setPanel" class="panel" hidden><div class="box glass">
   <div class="ph"><h2>Settings</h2><span class="sp"></span><button class="btn pri" data-close>Done</button></div>
@@ -758,6 +760,16 @@ button:active{transform:scale(.93)}
 @media (max-height:520px){#menuPanel{align-items:stretch}#menuPanel .mm{width:min(600px,72vw);display:grid;grid-template-columns:1fr auto;align-content:center;gap:7px 10px;overflow:auto}#menuPanel h1{align-self:center;font-size:23px!important}#menuPanel h1 span{font-size:23px!important}#menuPanel .langSeg{align-self:center;padding:3px}#menuPanel .langSeg button{height:28px;padding:0 12px;font-size:12px}#menuPanel .roleSeg,#menuPanel .mstack,#menuPanel .foot{grid-column:1/-1}#menuPanel .roleSeg button{height:34px!important}#menuPanel .roleSeg small{display:none}
 #pilotMenu,#paxMenu{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px!important}#pilotMenu .hangar,#paxMenu .chips{grid-column:1/-1;padding:0}#pilotMenu .row2,#paxMenu .row2{display:contents!important}#pilotMenu>.mbtn,#paxMenu>.mbtn,#paxMenu .row2 .mbtn{grid-column:span 3}#pilotMenu .row2 .mbtn{grid-column:span 2}#pilotMenu .row2 #mPlan{grid-column:span 3}#menuPanel .mbtn{padding:0 12px;min-height:40px;gap:9px;border-radius:20px}#menuPanel .mbtn b{font-size:13.500px;line-height:1.15}#menuPanel .mbtn svg{width:19px;height:19px}#menuPanel .hcard{flex:1 0 74px;padding:5px 3px;border-radius:17px}#menuPanel .hcard b{font-size:11px}#menuPanel .foot{font-size:11px}}
 @media (max-height:520px){#toast{top:23%;font-size:13px;padding:9px 18px}.panel .box{max-height:calc(100vh - 16px - var(--st) - var(--sb))}}
+/* driving pads: steer on the left, pedals on the right */
+#carL,#carR{display:none;position:absolute;bottom:calc(16px + var(--sb));touch-action:none}
+.touch.driving #hud #carL{display:flex;gap:12px;left:calc(14px + var(--sl))}.touch.driving #hud #carR{display:flex;gap:12px;right:calc(14px + var(--sr));align-items:flex-end}body.touch.driving #hud #stick:not([hidden]){display:none!important}
+#carR .cb{display:grid;gap:12px}
+#carL button,#carR button{display:grid;place-items:center;align-content:center;gap:5px;touch-action:none;border:0;border-radius:26px;color:#fff;background:var(--sheen),var(--lg-t);box-shadow:var(--rim),var(--drop);-webkit-backdrop-filter:var(--lens);backdrop-filter:var(--lens);font-weight:800;font-size:12.500px;letter-spacing:.04em}
+#carL button{width:76px;height:92px;pointer-events:none}#cGas{width:80px;height:142px}#cBrk{width:80px;height:84px}#cRev{width:80px;height:46px;border-radius:20px!important}
+#carL svg{width:38px;height:38px}#cGas svg{width:36px;height:36px}#cBrk svg{width:32px;height:32px}#carL svg,#carR svg{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#carL svg{stroke-width:3}
+#carL button.on,#cRev.on{color:#04263f;background:var(--lit)}#carL button.on svg{stroke:#04263f}#cGas.on{color:#03301a;background:linear-gradient(170deg,#c4ffdf,#3ddc84 60%,#7cf0b0)}#cGas.on svg{stroke:#03301a}#cBrk.on{background:linear-gradient(170deg,#ffb3a0,#f0545f 60%,#ff8c78)}
+.touch.driving #driveHud{left:calc(192px + var(--sl));right:calc(200px + var(--sr));max-width:none;justify-items:center;bottom:calc(12px + var(--sb))}.touch.driving #driveHud .dbtn{justify-content:center;flex-wrap:nowrap}.touch.driving #driveHud button{height:38px;white-space:nowrap}.touch.driving #driveHud .dinfo{padding:5px 16px;max-width:100%}.touch.driving #dNav{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:13px}.touch.driving #driveHud .ds b{font-size:26px}
+@media (max-height:350px){#carL button{height:80px}#cGas{height:124px}#cBrk{height:72px}#cRev{height:42px}}@media (max-width:720px){#carL button{width:64px}#cGas,#cBrk,#cRev{width:70px}.touch.driving #driveHud{left:calc(160px + var(--sl));right:calc(172px + var(--sr))}.touch.driving #driveHud button{padding:0 10px;font-size:12px}}
 /* bottom controls: every button stands alone with clear space around it */
 #sys{background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:8px 10px;gap:12px;border-radius:0;max-width:calc(100vw - 290px - var(--sl) - var(--sr));-webkit-mask:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 26px),transparent 100%);mask:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 26px),transparent 100%);scroll-padding:0 24px;scroll-snap-type:x proximity}
 #sys .grp{gap:12px}#sys .grp+.grp{padding-left:0;box-shadow:none}

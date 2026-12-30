@@ -525,6 +525,10 @@ function setTC(m) {
 }
 document.querySelectorAll('#tcSeg button').forEach(b => b.addEventListener('click', () => setTC(b.dataset.tc)));
 { let m = 'joy'; try { m = localStorage.getItem('jubbaTC2') || 'joy'; } catch (e) {} setTC(m); }
+// driving pads: one steering pad (slide the thumb from side to side), gas, brake and reverse
+const carP = { gas: false, brk: false, rev: false, st: 0 };
+for (const [id, k] of [['cGas', 'gas'], ['cBrk', 'brk'], ['cRev', 'rev']]) hold(id, v => { carP[k] = v; $(id).classList.toggle('on', v); });
+{ const el = $('carL'), set = d => { carP.st = d; $('cL').classList.toggle('on', d < 0); $('cR').classList.toggle('on', d > 0); }, at = e => { const r = el.getBoundingClientRect(); set(e.clientX < r.left + r.width / 2 ? -1 : 1); }; el.addEventListener('pointerdown', e => { e.preventDefault(); startAudio(); el.setPointerCapture(e.pointerId); at(e); }); el.addEventListener('pointermove', e => { if (el.hasPointerCapture(e.pointerId)) at(e); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, () => set(0)); }
 hold('bUp', v => { padPitch = v ? 1 : 0; $('bUp').classList.toggle('on', v); if (v) apOff('Autopilot disconnected'); });
 hold('bDn', v => { padPitch = v ? -1 : 0; $('bDn').classList.toggle('on', v); if (v) apOff('Autopilot disconnected'); }); hold('sRev', v => { touchRev = v; });
 for (const [id, f] of [['oPlan', () => openPlanner()], ['oTutT', () => startTutorial('takeoff')], ['oTutL', () => startTutorial('landing')], ['oLog', () => openLog()]]) { const el = document.getElementById(id); if (el) el.addEventListener('click', () => { startAudio(); f(); }); }
@@ -651,9 +655,12 @@ function updatePlane(t) {
 // ---------------- HUD ----------------
 const hc = {};
 function setupCanvas(id) { const c = $(id), r = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio); c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d); const x = c.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); hc[id] = { c, x, w: r.width, h: r.height }; }
+// The instruments are canvases: measure them again whenever they appear or change size (they can be hidden while driving or walking),
+// and after the phone takes their memory back, or they stay as blank white or dark shapes.
+{ const ro = window.ResizeObserver && new ResizeObserver(L => { for (const e of L) if (e.contentRect.width > 1) setupCanvas(e.target.id); }); for (const id of ['hdgC', 'spdC', 'altC', 'hudC']) { if (ro) ro.observe($(id)); $(id).addEventListener('contextrestored', () => setupCanvas(id)); } }
 function setupHud() { ['hdgC', 'spdC', 'altC', 'hudC'].forEach(setupCanvas); }
 function drawTape(id, val, step, lab, unit, sub, extra) {
-  const { x, w, h } = hc[id]; x.clearRect(0, 0, w, h);
+  const { x, w, h } = hc[id]; if (w < 2) return; x.clearRect(0, 0, w, h);
   const ppu = 2.2 / (step / 10) * (h / 250), cy = h / 2;
   x.font = '600 12px Inter, system-ui, sans-serif'; x.textBaseline = 'middle';
   x.strokeStyle = 'rgba(255,255,255,0.6)'; x.fillStyle = '#dbe8f4'; x.lineWidth = 1;
@@ -674,7 +681,7 @@ function drawTape(id, val, step, lab, unit, sub, extra) {
 }
 function bug(x, w, y, side) { x.fillStyle = '#ff7ad9'; x.beginPath(); if (side === 'r') { x.moveTo(w - 1, y - 6); x.lineTo(w - 7, y - 6); x.lineTo(w - 10, y); x.lineTo(w - 7, y + 6); x.lineTo(w - 1, y + 6); } else { x.moveTo(1, y - 6); x.lineTo(7, y - 6); x.lineTo(10, y); x.lineTo(7, y + 6); x.lineTo(1, y + 6); } x.closePath(); x.fill(); }
 function drawHdg(hdg, crsBrg) {
-  const { x, w, h } = hc.hdgC; x.clearRect(0, 0, w, h);
+  const { x, w, h } = hc.hdgC; if (w < 2) return; x.clearRect(0, 0, w, h);
   const ppd = w / 90, cx = w / 2;
   x.strokeStyle = 'rgba(255,255,255,0.55)'; x.fillStyle = '#dbe8f4'; x.font = '600 11px Inter, system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   for (let d = Math.floor((hdg - 50) / 5) * 5; d <= hdg + 50; d += 5) {
@@ -1438,7 +1445,8 @@ try { Object.assign(CRW, JSON.parse(localStorage.getItem('jubbaCrew') || '{}'));
 function crewLook() { return CRW.sex === 'f' ? { sex: 'f', uniform: 'crew', face: CRW.face[0] === 'f' ? CRW.face : 'f0', skin: CRW.skin, glasses: CRW.glasses } : { sex: 'm', uniform: 'steward', head: 'none', face: CRW.face[0] === 'f' ? 'h1' : CRW.face, skin: CRW.skin, beard: CRW.beard, hair: CRW.hair, glasses: CRW.glasses }; }
 function pilotLook(type = acType) { if (PIL.sex === 'f') return { sex: 'f', uniform: 'pilotf', head: PIL.head === 'auto' ? 'cap' : PIL.head, skin: PIL.skin, glasses: PIL.glasses }; const mil = AC[type].mil, jet = type === 'f16' || type === 'mig'; const uniform = PIL.uniform === 'auto' ? (mil ? 'flight' : 'captain') : PIL.uniform; return { ...PIL, uniform, head: PIL.head === 'auto' ? (jet ? 'helmet' : mil ? (AC[type].heli ? 'helmet' : 'headset') : 'cap') : PIL.head, mask: jet }; }
 function getPilot() { if (pilot && !redress(pilot, pilotLook())) { const o = pilot; scene.remove(o); pilot = buildPerson(pilotLook()); pilot.position.copy(o.position); pilot.rotation.copy(o.rotation); pilot.visible = o.visible; scene.add(pilot); } if (!pilot) { pilot = buildPerson(pilotLook()); scene.add(pilot); } return pilot; }
-const wkeys = () => { const m = Math.hypot(stick.x, stick.y), j = stick.active && m > .14 ? { x: stick.x, y: stick.y, m } : null; return { j, f: j ? j.y < -.22 : keys.has('KeyW') || keys.has('ArrowUp') || padPitch > 0, b: j ? j.y > .3 : keys.has('KeyS') || keys.has('ArrowDown') || padPitch < 0, l: !j && (keys.has('KeyA') || keys.has('ArrowLeft') || padRoll < 0), r: !j && (keys.has('KeyD') || keys.has('ArrowRight') || padRoll > 0), run: keys.has('ShiftLeft') || keys.has('ShiftRight') }; };
+const wkeys0 = () => { const m = Math.hypot(stick.x, stick.y), j = stick.active && m > .14 ? { x: stick.x, y: stick.y, m } : null; return { j, f: j ? j.y < -.22 : keys.has('KeyW') || keys.has('ArrowUp') || padPitch > 0, b: j ? j.y > .3 : keys.has('KeyS') || keys.has('ArrowDown') || padPitch < 0, l: !j && (keys.has('KeyA') || keys.has('ArrowLeft') || padRoll < 0), r: !j && (keys.has('KeyD') || keys.has('ArrowRight') || padRoll > 0), run: keys.has('ShiftLeft') || keys.has('ShiftRight') }; };
+const wkeys = () => { const k = wkeys0(); if (J && J.car && isTouch) { k.f = k.f || carP.gas; k.b = k.b || carP.rev; k.brk = carP.brk; if (carP.st) { k.j = null; k.l = carP.st < 0; k.r = carP.st > 0; } } return k; };
 const canExit = () => !walk && S.onGround && Math.abs(S.V) < 0.6 && !S.crashed;
 function leaveSeat() { if (J.auto) return; if (S.onGround) { if (Math.abs(S.V) < 16) { S.V = 0; S.taxiOn = false; if (HELI()) S.hvx = S.hvz = 0; } return exitAircraft(); } if (acType !== 'b737') return openQuick(); J.leaveSeat(); }
 function exitAircraft() {
