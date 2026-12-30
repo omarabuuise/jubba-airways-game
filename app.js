@@ -5,7 +5,7 @@ const seen=new Set(ls.get('raad-booqday')||[]),rad=Math.PI/180,el=(t,c,x)=>{cons
 const km=(a,b)=>{const f=Math.sin((b.lat-a.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((b.lon-a.lon)*rad/2)**2;return 12742*Math.asin(Math.sqrt(f))};
 const kmT=v=>v<30?L.here:(Math.round(v/10)*10).toLocaleString('en-US')+' km';
 const MAKKAH=G.find(g=>g.id=='kacbada'),XAMAR=G.find(g=>g.id=='fakhruddin');
-let lang=Q.get('l')||ls.get('raad-luuqad');if(!UI[lang])lang='so';
+const JID=/\/(so|en|ar)\/$/;let lang=Q.get('l')||(location.pathname.match(JID)||[])[1]||ls.get('raad-luuqad');if(!UI[lang])lang='so';
 let L=UI[lang],night=root.dataset.theme?root.dataset.theme=='dark':false,cur=null,part=-1,year=1660,cat=null,play=0,busy=false,W3=null,group='cat',sound=ls.get('raad-cod')!==false;
 const on=g=>g.y<=year&&(!cat||g.cat==cat);
 if(navigator.userAgentData&&!calm)root.classList.add('lq');
@@ -43,7 +43,7 @@ function setLang(l){lang=l;L=UI[l];if(!FILM)ls.set('raad-luuqad',l);root.lang=l;
  $('cats').replaceChildren(...[{id:null,so:L.all,en:L.all,ar:L.all},...QAYBO].map(q=>{const b=el('button',0,q[l]);b.setAttribute('aria-pressed',cat==q.id);b.onclick=()=>{cat=q.id;[...$('cats').children].forEach(c=>c.setAttribute('aria-pressed',c==b));setYear(year);row();bell([660,880])};return b}));row();
  const a=$('ab');a.replaceChildren();for(const[h,t]of L.ab){if(h)a.append(el('h3',0,h));a.append(el('p',0,t))}a.append(el('h3',0,L.src));const u=el('ul');u.dir='ltr';for(const[n,k]of ILAHA){const i=el('li'),c=el('a',0,n);c.href=k;i.append(c);u.append(i)}a.append(u,el('h3',0,L.th),el('p',0,L.thx));
  setYear(year);W3&&W3.names();if(cur){const p=part,s=saying;hush();fill(cur);if(p>=0)pick(p,true);if(s||sound)say()}if($('dl').open)cards()}
-document.querySelectorAll('#lg button').forEach(b=>b.onclick=()=>setLang(b.dataset.l));
+document.querySelectorAll('#lg button').forEach(b=>b.onclick=()=>{setLang(b.dataset.l);if(JID.test(location.pathname))history.replaceState(null,'',location.pathname.replace(JID,'/'+b.dataset.l+'/')+location.hash)});
 document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>b.closest('dialog').close());document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target==d)d.close()}));
 $('gC').onclick=()=>{group='cat';cards()};$('gW').onclick=()=>{group='c';cards()};$('bList').onclick=()=>{cards();$('dl').showModal()};$('bInfo').onclick=()=>$('di').showModal();
 
