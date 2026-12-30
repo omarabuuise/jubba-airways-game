@@ -8,6 +8,7 @@ export const FLAPS = [0, 1, 5, 15, 30, 40];
 const FLAP_CL = [0, 0.22, 0.42, 0.62, 0.86, 1.0];
 export const AIRCRAFT = {
   b737: { m: 68000, S: 124.6, CL0: 0.3, CLa: 5.4, CD0: 0.021, k: 0.046, Tmax: 236000, idleT: 9000, aStall: 14 * D2R, wheelbase: 13.9, maxKt: 330, fuelMax: 18000, burn: 0.9 },
+  bizjet: { m: 36000, S: 107, CL0: 0.3, CLa: 5.3, CD0: 0.019, k: 0.045, Tmax: 138000, idleT: 4500, aStall: 14 * D2R, wheelbase: 12.6, maxKt: 380, fuelMax: 20000, burn: 0.42, agile: 1.15 },
   b777: { m: 250000, S: 436, CL0: 0.32, CLa: 5.4, CD0: 0.020, k: 0.043, Tmax: 880000, idleT: 26000, aStall: 14 * D2R, wheelbase: 31, maxKt: 350, fuelMax: 145000, burn: 3.4, agile: 0.72 },
   a380: { m: 420000, S: 845, CL0: 0.32, CLa: 5.3, CD0: 0.020, k: 0.044, Tmax: 1300000, idleT: 38000, aStall: 14 * D2R, wheelbase: 30, maxKt: 340, fuelMax: 250000, burn: 6, agile: 0.6 },
   c130: { m: 52000, S: 162, CL0: 0.35, CLa: 5.6, CD0: 0.03, k: 0.045, Tmax: 150000, idleT: 4000, aStall: 15 * D2R, wheelbase: 9.8, maxKt: 300, fuelMax: 20000, burn: 0.75, agile: 0.8 },

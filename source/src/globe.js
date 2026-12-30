@@ -5,7 +5,7 @@ import { CITY, REGIONS, COUNTRY_SO, countryEn } from './world_cities.js';
 import { toXZ, toLL, toUV, KX, KZ, LAT0, LON0, mkCanvas, canvasTex, addCollider, groundMat, detailTex } from './world.js';
 import { shape } from './strike.js';
 import { AIRLINES } from './airlines.js';
-import { buildTown, setNight, tick, isShared, keepGeo, riverOf } from './metro.js';
+import { buildTown, setNight, tick, setMe, isShared, keepGeo, riverOf } from './metro.js';
 export { CITY, REGIONS, COUNTRY_SO, countryEn };
 export const WX0 = (-180 - LON0) * KX, WX1 = (180 - LON0) * KX, WZ0 = -(84 - LAT0) * KZ, WZ1 = (84 + LAT0) * KZ;
 const rngOf = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -156,7 +156,7 @@ export function createGlobe(scene, renderer, Q) {
     if (!c.lm || !LM[c.lm]) return; const m = new THREE.Mesh(LM[c.lm](), lmMat); if (c.lm === 'bridge') { const q = riverOf(c); m.position.set(...(p => [p[0], 0, p[1]])(q.at(0))); m.rotation.y = Math.PI / 2; } m.castShadow = !low; g.add(m);
     if (!built.has(c) && !['pyramid', 'bridge', 'gate'].includes(c.lm)) { const q = toUV(c.x, c.z), r = 30; addCollider({ u0: q.u - r, u1: q.u + r, v0: q.v - r, v1: q.v + r, h: { supertall: 760, newyork: 340, lattice: 300, redlattice: 300, needle: 360, spire: 330, twins: 380, obelisk: 160, round: 105, clock: 95, mosque: 50, arena: 45 }[c.lm] || 60, kind: 'city' }); }
   }
-  const drop = c => { const b = built.get(c); if (!b || !b.g) return; scene.remove(b.g); b.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !(jets || []).includes(o.geometry) && !keepGeo(o.geometry)) o.geometry.dispose(); const m = o.material; if (m && m !== lmMat && !isShared(m)) { if (m.map) m.map.dispose(); if (m.emissiveMap) m.emissiveMap.dispose(); m.dispose(); } }); b.g = null; };
+  const drop = c => { const b = built.get(c); if (!b || !b.g) return; scene.remove(b.g); b.dt = null; b.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry && !(jets || []).includes(o.geometry) && !keepGeo(o.geometry)) o.geometry.dispose(); const m = o.material; if (m && m !== lmMat && !isShared(m)) { if (m.map) m.map.dispose(); if (m.emissiveMap) m.emissiveMap.dispose(); m.dispose(); } }); b.g = null; };
   let job = null; // the city being built, a few milliseconds per frame
   const lit = b => { if (b.l) b.l.visible = nightK > .1; if (b.g) b.g.traverse(o => { if (o.userData.glow) o.userData.glow.forEach(m => { m.emissiveIntensity = nightK * .75; }); }); };
   function start(c, ask) {
@@ -172,10 +172,10 @@ export function createGlobe(scene, renderer, Q) {
   // names on the map in either language
   let P1 = null, P2 = null;
   return {
-    get near() { return near; }, get nearD() { return nearD; }, start, build, planOf: c => { const b = built.get(c); let r = null; if (b && b.g) b.g.traverse(o => { if (o.userData.plan) r = o.userData.plan; }); return r; }, built, big, fine, LAND,
+    get near() { return near; }, get nearD() { return nearD; }, start, build, streetOf: c => { const b = built.get(c); let r = null; if (b && b.g) b.g.traverse(o => { if (o.userData.street) r = o.userData.street; }); return r; }, planOf: c => { const b = built.get(c); let r = null; if (b && b.g) b.g.traverse(o => { if (o.userData.plan) r = o.userData.plan; }); return r; }, built, big, fine, LAND,
     night: (k, day) => { nightK = k; setNight(k, day); lmMat.emissiveIntensity = k * .20; for (const b of built.values()) lit(b); },
     show: v => { shown = v; for (const b of built.values()) if (b.g) b.g.visible = v; if (job) job.g.visible = v; },
-    step(t) { tick(t); if (job) step(low ? 4 : 6); }, get busy() { return !!job; },
+    step(t, me) { tick(t); if (job) step(low ? 4 : 6); setMe(1e9, 0); if (me && near && nearD < 9000 && !job) { const b = built.get(near); if (b && b.g) { if (!b.dt) b.g.traverse(o => { if (o.userData.detail) b.dt = o.userData.detail; }); setMe(me.x - near.x, me.z - near.z); if (b.dt) b.dt.step(me.x - near.x, me.z - near.z, low ? 3 : 5); } } }, get busy() { return !!job; },
     update(x, z, y, home) { // home: the hand-made Mogadishu country square covers this place well enough
       near = null; nearD = 1e12; for (const c of CITY) { const d = Math.min(Math.hypot(c.ax - x, c.az - z), Math.hypot(c.x - x, c.z - z)); if (d < nearD) { nearD = d; near = c; } }
       const far = Math.abs(x) > 500000 || z < -900000 || z > 250000; big.m.visible = far || y > 4000; fine.m.visible = far; if (big.m.visible) move(big, x, z, .16); if (far) move(fine, x, z, .17); if (nearD < 60000) start(near);

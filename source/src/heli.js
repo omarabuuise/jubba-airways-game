@@ -4,6 +4,7 @@ import { D2R, G, GH, contactH } from './physics.js';
 export const HELIS = {
   mi17:  { name: 'Mi-17', m: 11000, lift: 1.7, maxKt: 135, tilt: 0.33, yaw: 0.75, fuelMax: 2600, burn: 0.28, kv: 0.75 },
   uh:    { name: 'UH utility', m: 5200, lift: 1.85, maxKt: 150, tilt: 0.36, yaw: 0.95, fuelMax: 1300, burn: 0.16, kv: 0.8 },
+  vip:   { name: 'VIP', m: 3600, lift: 1.95, maxKt: 160, tilt: 0.36, yaw: 1.0, fuelMax: 900, burn: 0.10, kv: 0.85 },
   scout: { name: 'Scout', m: 1450, lift: 2.0, maxKt: 125, tilt: 0.4, yaw: 1.2, fuelMax: 350, burn: 0.05, kv: 0.9 },
 };
 export const isHeli = t => !!HELIS[t];
