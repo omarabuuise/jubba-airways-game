@@ -205,7 +205,7 @@ export function buildGround(scene, renderer, q) {
   cm.position.set(0, -0.6, 0); cm.renderOrder = -3; cm.material.depthWrite = false; scene.add(cm);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(8000000, 8000000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#0a4a73' }));
   sea.position.y = -1.6; sea.renderOrder = -5; sea.material.depthWrite = false; scene.add(sea);
-  return { fine: { canvas: fc, X0: FX0, Z0: FZ0, X1: FX1 }, coarse: { canvas: cc, X0: CX0, Z0: CZ0, X1: CX1 } };
+  return { sea, fine: { canvas: fc, X0: FX0, Z0: FZ0, X1: FX1 }, coarse: { canvas: cc, X0: CX0, Z0: CZ0, X1: CX1 } };
 }
 
 // ---------- buildings ----------

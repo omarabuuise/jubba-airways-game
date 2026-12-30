@@ -6,7 +6,8 @@ import { HELIS, isHeli, stepHeli, heliHold } from './heli.js';
 import { newState, step, D2R, R2D, GH, GEAR_H, FLAPS, contactH, setAircraftParams, AIRCRAFT } from './physics.js';
 import * as W from './world.js';
 import { shadowTex } from './aircraft.js';
-import { LANG, T, both, setLang, startI18n } from './i18n.js';
+import { LANG, T, both, setLang, startI18n, addNames } from './i18n.js';
+import * as GL from './globe.js';
 import { createVoice } from './voice.js';
 import { TERM, buildTerminal, updateTerminal, setTerminalEnv, paved, floorY, inTerminal, termXZ } from './terminal.js';
 import { createFx } from './fx.js';
@@ -64,9 +65,13 @@ const ap = newAP();
 let shExt = 160, pilotOpen = false;
 let baseLife, troops, towns, cityLife, plane, P, shadow, cityMesh, apt, beacon, parked = [];
 const S = newState();
+let globe = null; // the world beyond Somalia
+const inHorn = (x, z) => x > S2.CX0 && x < S2.CX0 + S2.CEXT && z > S2.CZ0 && z < S2.CZ0 + S2.CEXT;
+const regName = (x, z) => inHorn(x, z) && S2.inSomalia(x, z) ? 'Somalia' : GL.placeAt(x, z);
+addNames(Object.fromEntries([...GL.CITY.map(c => [c.name, c.so]), ...Object.entries(GL.COUNTRY_SO).map(([k, v]) => [GL.countryEn(k), v])]));
 const env = {
-  isWater: (x, z) => (Math.abs(x) < 40000 && Math.abs(z) < 40000) ? W.isWater(x, z) : !S2.inLand(x, z),
-  isPaved: (x, z) => W.isPaved(x, z) || S2.townRunwayPaved(x, z),
+  isWater: (x, z) => (Math.abs(x) < 40000 && Math.abs(z) < 40000) ? W.isWater(x, z) : !(inHorn(x, z) && S2.inLand(x, z)) && !GL.pad(x, z) && !GL.land(x, z),
+  isPaved: (x, z) => W.isPaved(x, z) || S2.townRunwayPaved(x, z) || GL.paved(x, z),
   hitBuilding: (x, y, z) => W.hitBox(x, y, z, 7, cityMesh ? cityMesh.visible : false),
 };
 
@@ -76,7 +81,8 @@ async function load() {
     ['Mapping the Mogadishu coastline…', () => {}],
     ['Laying out the city districts…', () => { W.genPalms(); }],
     ['Painting satellite scenery…', () => { ground = W.buildGround(scene, renderer, Q); }],
-    ['Mapping all of Somalia…', () => { S2.buildCountry(scene, renderer, Q); }],
+    ['Mapping all of Somalia…', () => { S2.buildCountry(scene, renderer, Q, GL.paintNeighbours); }],
+    ['Mapping the world…', () => { globe = GL.createGlobe(scene, renderer, Q); }],
     ['Rolling in the sea and clouds…', () => { water = buildWater(scene); clouds = buildClouds(scene, Q); rain = buildRain(scene, Q); }],
     ['Raising 3D buildings…', () => { cityMesh = W.buildCity(scene, Q); cityLife = W.buildCityLife(scene, Q); towns = S2.buildTowns(scene, null, Q); }],
     ['Building Aden Adde International…', () => { apt = W.buildAirport(scene, renderer, Q); paved(apt.apron); apt.pave.forEach(m => paved(m, false)); W.buildLandmarks(scene, Q); }],
@@ -400,7 +406,7 @@ function toggleSpl() { S.spoiler = !S.spoiler; }
 function flaps(d) { S.flapIdx = clamp(S.flapIdx + d, 0, FLAPS.length - 1); sfx('click'); }
 function trim(d) { S.trim = clamp(+(S.trim + d).toFixed(2), -2, 12); }
 function toggleEng() { S.engOn = !S.engOn; toast(S.engOn ? 'Engines starting…' : 'Engines shut down', 1.8); }
-function toggleBld() { if (cityMesh) { cityMesh.visible = !cityMesh.visible; cityLife.group.visible = cityMesh.visible; towns.mesh.visible = cityMesh.visible; toast(cityMesh.visible ? '3D buildings on' : '3D buildings off', 1.4); } }
+function toggleBld() { if (cityMesh) { cityMesh.visible = !cityMesh.visible; cityLife.group.visible = cityMesh.visible; towns.mesh.visible = cityMesh.visible; globe.show(cityMesh.visible); toast(cityMesh.visible ? '3D buildings on' : '3D buildings off', 1.4); } }
 function setTod(m) { tod = m; applyEnv(); }
 function cycleWx() { setWeather({ clear: 'cloudy', cloudy: 'rain', rain: 'storm', storm: 'fog', fog: 'dust', dust: 'clear' }[wx] || 'clear'); toast((WEATHER[wx] || {}).name + ' weather', 1.4); }
 // lightning & thunder (storm)
@@ -436,12 +442,13 @@ function applyEnv() {
     night: { zen: [0.012, 0.025, 0.07], hor: [0.06, 0.09, 0.17], sunC: [0.6, 0.65, 0.8], sun: [0.4, 0.55, -0.6], fog: '#0b1424', hemi: ['#6f88b8', '#1a1a22', 0.55], dir: ['#9fb4ff', 0.6], stars: 0.9, lights: true, cabin: 1, far: 30000 },
   }[m];
   const u = skyMat.uniforms; u.zen.value.setRGB(...T.zen, THREE.SRGBColorSpace); u.hor.value.setRGB(...T.hor, THREE.SRGBColorSpace); u.sunCol.value.setRGB(...T.sunC, THREE.SRGBColorSpace); u.stars.value = T.stars;
+  if (globe) globe.night({ day: 0, dawn: .25, sunset: .3, night: .8 }[m]);
   if (cityMesh) W.roadNight({ day: 0, dawn: .25, sunset: .3, night: 1 }[m]);
   W.BUILD_NIGHT.value = { day: 0, dawn: 0.35, sunset: 0.45, night: 1 }[m];
   u.sun.value.set(...T.sun).normalize(); sun.position.copy(u.sun.value).multiplyScalar(1000);
   TERM.sunDir.copy(u.sun.value); TERM.sunK.value = m === 'night' ? 0 : m === 'day' ? 1 : .8; scene.fog.color.set(T.fog); scene.fog.far = T.far; fogBase = T.far; hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2];
   sun.color.set(T.dir[0]); sun.intensity = T.dir[1];
-  nightLights.forEach(l => { l.visible = T.lights; l.material.opacity = (l.userData.k || 1) * (m === 'night' ? 1 : .5); });
+  nightLights.forEach(l => { l.userData.on = l.visible = T.lights; l.material.opacity = (l.userData.k || 1) * (m === 'night' ? 1 : .5); });
   scene.traverse(o => { if (o.userData && o.userData.P) o.userData.P.fusMat.emissiveIntensity = T.cabin; });
   // weather on top of time of day
   const Wp = WEATHER[wx] || WEATHER.clear, grey = new THREE.Color(m === 'night' ? '#12161d' : Wp.lightning ? '#5b636d' : '#8d97a2'), dust = new THREE.Color(m === 'night' ? '#2a2216' : '#c9a774');
@@ -513,9 +520,10 @@ document.querySelectorAll('#tcSeg button').forEach(b => b.addEventListener('clic
 hold('bUp', v => { padPitch = v ? 1 : 0; $('bUp').classList.toggle('on', v); if (v) apOff('Autopilot disconnected'); });
 hold('bDn', v => { padPitch = v ? -1 : 0; $('bDn').classList.toggle('on', v); if (v) apOff('Autopilot disconnected'); }); hold('sRev', v => { touchRev = v; });
 for (const [id, f] of [['oPlan', () => openPlanner()], ['oTutT', () => startTutorial('takeoff')], ['oTutL', () => startTutorial('landing')], ['oLog', () => openLog()]]) { const el = document.getElementById(id); if (el) el.addEventListener('click', () => { startAudio(); f(); }); }
-document.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => { startAudio(); reset(b.dataset.start); }));
+document.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => { startAudio(); again(b.dataset.start); }));
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closePanels));
 function closePanels() { for (const id of ['ctrlPanel', 'navPanel', 'planPanel', 'logPanel', 'atcPanel', 'setPanel', 'swapPanel', 'quickPanel']) $(id).hidden = true; }
+$('crsJ').addEventListener('click', () => { startAudio(); jumpNear(); });
 $('crsX').addEventListener('click', () => setCourse(null));
 
 // throttle slider
@@ -622,7 +630,7 @@ function updatePlane(t) {
   P.thrLever.position.z = -15.8 - S.thr * 0.12; P.thrLever2.position.z = P.thrLever.position.z;
   for (const yk of P.yokes) { yk.position.z = -15.95 + inp.pitch * 0.07; yk.rotation.z = -inp.roll * 0.6; }
   const h = S.y - GH - (S.gearPos > 0.5 ? GEAR_H : 2.05);
-  shadow.visible = h < 400 && !sun.castShadow;
+  shadow.visible = h < 400 && (!sun.castShadow || sun.shadow.intensity === 0);
   if (shadow.visible) {
     const sx = S.x + h * 0.55, sz = S.z - h * 0.45;
     shadow.position.set(sx, W.isPaved(sx, sz) ? 0.2 : 0.04, sz); shadow.rotation.y = -S.psi;
@@ -684,7 +692,7 @@ function updateHud() {
   const vs = S.onGround ? 0 : S.V * Math.sin(S.gam) * 196.85;
   const hdg = (S.psi * R2D + 360) % 360;
   let brg = null, dist = 0;
-  if (course) { const dx = course.x - S.x, dz = course.z - S.z; brg = (Math.atan2(dx, -dz) * R2D + 360) % 360; dist = Math.hypot(dx, dz); }
+  if (course) { const dx = course.x - S.x, dz = course.z - S.z; brg = (Math.atan2(dx, -dz) * R2D + 360) % 360; dist = GL.dist(S.x, S.z, course.x, course.z); }
   drawTape('spdC', kt, 10, 20, 'KT', 'GS ' + Math.round(Math.abs(S.V) * 1.944), (x, w, h, cy, ppu, val) => {
     if (S.onGround) { const y = cy - (acSpec().vr - val) * ppu; x.fillStyle = '#5cc8f5'; x.font = '700 10px Inter'; x.textAlign = 'left'; x.fillText('R', 4, y); x.fillRect(12, y - 1, 8, 2); }
     if (ap.athr || !$('mcp').hidden) { const y = cy - (ap.spd - val) * ppu; bug(x, w, clamp(y, 6, h - 6), 'r'); }
@@ -735,6 +743,7 @@ function updateHud() {
   $('city').textContent = strike && strike.st.near && strike.st.dist < 4200 && !walk && !J.car ? both(strike.st.near.so, strike.st.near.name) : locationName();
   if (course) {
     $('crsInfo').textContent = `${(dist / 1852).toFixed(1)} nm · ${String(Math.round(brg)).padStart(3, '0')}°`;
+    $('crsJ').hidden = !(dist > 90000 && !walk && !J.busy());
     if (dist < 500 && !arrivedShown) { arrivedShown = true; toast('Arrived over ' + course.name, 3); }
   }
 }
@@ -749,6 +758,7 @@ function statusText(kt, altFt, hdg) {
     }
     if (u > 1290 && u < 1910 && v > 186 && v < 428) return S.pushback ? 'Apron · pushback' : 'Apron';
     if (W.isPaved(S.x, S.z)) return 'Taxiway' + (kt > 2 ? ' · taxiing' : '');
+    { const { ap: q, d } = nearestAirport(S.x, S.z); if (d < 9000 && env.isPaved(S.x, S.z)) { const h = q.hdg, a = (S.x - q.x) * Math.cos(h) + (S.z - q.z) * Math.sin(h); if (Math.abs(a) > 40) return 'Taxiway'; const n = Math.round(hdg / 10) || 36, m = Math.round(((h * 57.2958 + 360) % 360) / 10) || 36, r = Math.abs(((n - m + 54) % 36) - 18) < 9 ? m : (m + 17) % 36 + 1; return 'Runway ' + String(r).padStart(2, '0') + (kt > 40 ? ' · ' + (S.lastTouch && S.t - S.lastTouch.t < 60 ? 'rollout' : 'takeoff roll') : ''); } }
     return 'Off pavement';
   }
   const fl = altFt > 5000 ? 'FL' + String(Math.round(altFt / 100)).padStart(3, '0') : Math.round(altFt / 10) * 10 + ' ft';
@@ -756,11 +766,12 @@ function statusText(kt, altFt, hdg) {
   return 'Airborne · ' + fl;
 }
 function locationName() {
+  if (Math.abs(S.x) > 40000 || Math.abs(S.z) > 40000) { const c = GL.cityOf(S.x, S.z); if (c) return c.name; }
   { const m = J && (J.car || walk); if (m) return J.place(m.x, m.z) || placeName(m.x, m.z); }
   if (W.inAirport(S.x, S.z)) return 'Aden Adde International';
-  if (env.isWater(S.x, S.z)) return Math.abs(S.x) < 40000 && Math.abs(S.z) < 40000 ? 'Indian Ocean' : S2.regionName(S.x, S.z);
+  if (env.isWater(S.x, S.z)) return Math.abs(S.x) < 40000 && Math.abs(S.z) < 40000 ? 'Indian Ocean' : regName(S.x, S.z);
   for (const t of S2.TOWNS) if (Math.hypot(t.x - S.x, t.z - S.z) < t.r * 1.25 + (t.ap ? 1500 : 0)) return t.name;
-  if (Math.hypot(S.x - 4000, S.z + 3000) > 16000) return S2.regionName(S.x, S.z);
+  if (Math.hypot(S.x - 4000, S.z + 3000) > 16000) return regName(S.x, S.z);
   let best = null, bd = 2400;
   for (const d of W.DISTRICTS) { const dd = Math.hypot(d.x - S.x, d.z - S.z); if (dd < bd) { bd = dd; best = d.name; } }
   return best || 'Mogadishu';
@@ -948,9 +959,26 @@ const mv = { cx: 0, cz: 0, ppm: 0.05 };
 let mapPaths = null;
 function toggleMap() {
   const p = $('navPanel'); p.hidden = !p.hidden;
-  if (!p.hidden) { mv.cx = S.x; mv.cz = S.z; mv.ppm = 0.045; renderList(); requestAnimationFrame(sizeMap); }
+  if (!p.hidden) { mv.cx = S.x; mv.cz = S.z; mv.ppm = 0.045; if (navTab === 'world' || GL.cityOf(S.x, S.z)) { const c = GL.cityOf(S.x, S.z); if (c) { navTab = 'world'; mv.ppm = .012; } else mv.ppm = 0; } renderList(); requestAnimationFrame(sizeMap); }
 }
+function openWorld() { navTab = 'world'; if ($('navPanel').hidden) toggleMap(); mv.cx = S.x; mv.cz = 0; mv.ppm = 0; renderList(); requestAnimationFrame(sizeMap); }
+const mapMin = () => Math.max((mW || 500) / (GL.WX1 - GL.WX0), (mH || 300) / (GL.WZ1 - GL.WZ0) * .8);
+function keepMap() { const m = mapMin(); mv.ppm = clamp(mv.ppm, m, 1.5); const hw = mW / 2 / mv.ppm, hh = mH / 2 / mv.ppm, f = (v, a, b, h) => b - a <= 2 * h ? (a + b) / 2 : clamp(v, a + h, b - h); mv.cx = f(mv.cx, GL.WX0, GL.WX1, hw); mv.cz = f(mv.cz, GL.WZ0, GL.WZ1, hh); }
+const pickCity = (c, fly) => { select({ name: both(c.so, c.name), x: c.ax, z: c.az, ap: c.ap, world: c }); if (fly) { mv.cx = c.ax; mv.cz = c.az; mv.ppm = Math.max(mv.ppm, .00028); } renderList(); drawMap(); };
+const plainT = t => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
+function renderWorld() {
+  const L = $('navList'), q = plainT($('navFind').value.trim()), top = L.scrollTop; L.innerHTML = ''; let n = 0;
+  for (const [k, en, so] of GL.REGIONS) {
+    const list = GL.CITY.filter(c => c.reg === k && (!q || [c.name, c.so, GL.countryEn(c.country), GL.COUNTRY_SO[c.country] || '', c.id].some(v => plainT(v).includes(q)))); if (!list.length) continue; n += list.length;
+    const h = document.createElement('div'); h.className = 'nh'; h.textContent = both(so, en); L.append(h);
+    for (const c of list) { const b = document.createElement('button'), a = document.createElement('div'), nm = document.createElement('b'), ct = document.createElement('i'), d = document.createElement('span'); b.className = 'wc'; nm.style.fontWeight = '600'; nm.textContent = both(c.so, c.name); ct.textContent = both(GL.COUNTRY_SO[c.country] || c.country, GL.countryEn(c.country)); d.textContent = Math.round(GL.dist(S.x, S.z, c.ax, c.az) / 1000).toLocaleString('en') + ' km'; a.append(nm, ct); b.append(a, d); if (sel && sel.world === c) b.classList.add('on'); b.onclick = () => pickCity(c, true); L.append(b); }
+  }
+  if (!n) { const d = document.createElement('div'); d.className = 'none'; d.textContent = both('Magaaladaas kuma jirto liiska. Magac kale isku day.', 'That city is not in the list. Try another name.'); L.append(d); } L.scrollTop = top;
+}
+$('navFind').addEventListener('input', renderWorld); $('navFind').addEventListener('keydown', e => e.stopPropagation());
+$('mapW').addEventListener('click', openWorld);
 function renderList() {
+  $('navFind').hidden = navTab !== 'world'; $('navFind').placeholder = T('Search city or country'); if (navTab === 'world') { document.querySelectorAll('#navTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === navTab)); return renderWorld(); }
   document.querySelectorAll('#navTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === navTab));
   const items = navTab === 'places' ? [...(armed(acType) ? RANGES.map(q => ({ name: '🎯 ' + both(q.so, q.name), x: q.x, z: q.z, range: q })) : []), ...W.PLACES] : navTab === 'districts' ? W.DISTRICTS : navTab === 'cities' ? S2.TOWNS : W.STREETS;
   const L = $('navList'); L.innerHTML = '';
@@ -964,24 +992,24 @@ function renderList() {
     L.append(b);
   });
 }
-document.querySelectorAll('#navTabs button').forEach(b => b.addEventListener('click', () => { navTab = b.dataset.tab; renderList(); }));
+document.querySelectorAll('#navTabs button').forEach(b => b.addEventListener('click', () => { navTab = b.dataset.tab; if (navTab === 'world') return openWorld(); if (mv.ppm < .002 && navTab !== 'cities') { mv.cx = 2500; mv.cz = -2500; mv.ppm = .045; } else if (navTab === 'cities' && (mv.ppm < .0002 || mv.ppm > .02)) { mv.cx = 150000; mv.cz = -400000; mv.ppm = Math.min(mW, mH) / 1700000; } renderList(); drawMap(); }));
 document.querySelectorAll('#mapStyle button').forEach(b => b.addEventListener('click', () => { mapStyle = b.dataset.ms; document.querySelectorAll('#mapStyle button').forEach(x => x.classList.toggle('on', x === b)); drawMap(); }));
 $('mapN').addEventListener('click', () => { mv.cx = S.x; mv.cz = S.z; drawMap(); });
-$('mzIn').addEventListener('click', () => { mv.ppm = clamp(mv.ppm * 1.5, 0.00025, 1.5); drawMap(); });
-$('mzOut').addEventListener('click', () => { mv.ppm = clamp(mv.ppm / 1.5, 0.00025, 1.5); drawMap(); });
+$('mzIn').addEventListener('click', () => { mv.ppm = clamp(mv.ppm * 1.5, mapMin(), 1.5); drawMap(); });
+$('mzOut').addEventListener('click', () => { mv.ppm = clamp(mv.ppm / 1.5, mapMin(), 1.5); drawMap(); });
 $('setCrs').addEventListener('click', () => { if (sel) { setCourse(sel); toast('Course set · steer toward the gold marker', 2.5); closePanels(); } });
-$('startHere').addEventListener('click', () => { if (sel && sel.range) { goRange(sel.range); closePanels(); } else if (sel && sel.town) { reset(sel.town); closePanels(); } });
+$('startHere').addEventListener('click', () => { if (sel && sel.range) { goRange(sel.range); closePanels(); } else if (sel && sel.world) { const c = sel.world; closePanels(); goCity(c); } else if (sel && sel.town) { reset(sel.town); closePanels(); } });
 $('clrCrs').addEventListener('click', () => { setCourse(null); select(null); renderList(); drawMap(); });
 function select(s) {
-  sel = s; $('selCard').hidden = !s; $('startHere').hidden = !(s && (s.ap || s.range));
-  if (s) { $('selName').textContent = s.name; const ll = W.toLL(s.x, s.z), d = Math.hypot(s.x - S.x, s.z - S.z); const b = (Math.atan2(s.x - S.x, -(s.z - S.z)) * R2D + 360) % 360; $('selInfo').textContent = `${ll.lat.toFixed(4)}°N ${ll.lon.toFixed(4)}°E · ${(d / 1852).toFixed(1)} nm · ${String(Math.round(b)).padStart(3, '0')}°`; }
+  sel = s; $('selCard').hidden = !s; $('startHere').hidden = !(s && (s.ap || s.range || s.world));
+  if (s) { $('selName').textContent = s.name; const ll = W.toLL(s.x, s.z), d = GL.dist(S.x, S.z, s.x, s.z); const b = (Math.atan2(s.x - S.x, -(s.z - S.z)) * R2D + 360) % 360; $('selInfo').textContent = `${s.world ? both(GL.COUNTRY_SO[s.world.country] || s.world.country, GL.countryEn(s.world.country)) + ' · ' + Math.round(d / 1000).toLocaleString('en') + ' km' : Math.abs(ll.lat).toFixed(4) + (ll.lat < 0 ? '°S ' : '°N ') + Math.abs(ll.lon).toFixed(4) + (ll.lon < 0 ? '°W' : '°E')} · ${(d / 1852).toFixed(d > 2e5 ? 0 : 1)} nm · ${String(Math.round(b)).padStart(3, '0')}°`; }
 }
 function setCourse(c) { course = c ? { ...c } : null; $('course').hidden = !course; if (course) $('crsName').textContent = course.name; beacon.visible = !!course; if (course) beacon.position.set(course.x, 0, course.z); arrivedShown = false; drawMap(); }
 let mctx, mW = 0, mH = 0;
 function sizeMap() { const c = $('mapC'), r = c.getBoundingClientRect(), d = Math.min(2, devicePixelRatio); c.width = r.width * d; c.height = r.height * d; mW = r.width; mH = r.height; mctx = c.getContext('2d'); mctx.setTransform(d, 0, 0, d, 0, 0); drawMap(); }
 const m2s = (x, z) => [mW / 2 + (x - mv.cx) * mv.ppm, mH / 2 + (z - mv.cz) * mv.ppm];
 function drawMap() {
-  if (!mctx || $('navPanel').hidden) return;
+  if (!mctx || $('navPanel').hidden) return; keepMap();
   const x = mctx, sat = mapStyle === 'sat';
   x.save(); x.clearRect(0, 0, mW, mH);
   const toScreen = () => x.setTransform(...(() => { const d = Math.min(2, devicePixelRatio); return [d * mv.ppm, 0, 0, d * mv.ppm, d * (mW / 2 - mv.cx * mv.ppm), d * (mH / 2 - mv.cz * mv.ppm)]; })());
@@ -989,14 +1017,17 @@ function drawMap() {
   if (sat) {
     x.fillStyle = '#0a4a73'; x.fillRect(0, 0, mW, mH);
     toScreen();
-    x.drawImage(S2.countryCanvas, S2.CX0, S2.CZ0, S2.CEXT, S2.CEXT);
+    { const hw = mW / 2 / mv.ppm, hh = mH / 2 / mv.ppm; if (mv.ppm < .0009 || !inHorn(mv.cx - hw, mv.cz - hh) || !inHorn(mv.cx + hw, mv.cz + hh)) globe.sat(x, mv.cx - hw, mv.cz - hh, mv.cx + hw, mv.cz + hh); }
+    if (mv.ppm > .0004) x.drawImage(S2.countryCanvas, S2.CX0, S2.CZ0, S2.CEXT, S2.CEXT);
     if (mv.ppm > 0.0015) for (const g of [ground.coarse, ground.fine]) x.drawImage(g.canvas, g.X0, g.Z0, g.X1 - g.X0, g.X1 - g.X0);
   } else {
     x.fillStyle = '#a8d4ec'; x.fillRect(0, 0, mW, mH);
     toScreen();
     const poly = (P, f) => { x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p.x, p.z) : x.moveTo(p.x, p.z)); x.closePath(); x.fillStyle = f; x.fill(); };
-    poly(S2.LAND, '#e6e0d2'); poly(S2.SOM, '#efe9dc');
-    x.lineJoin = 'round'; x.beginPath(); S2.SOM.slice(27).forEach((p, i) => i ? x.lineTo(p.x, p.z) : x.moveTo(p.x, p.z)); x.strokeStyle = '#b9ad98'; x.lineWidth = Math.max(800, 1.5 / mv.ppm); x.setLineDash([6 / mv.ppm, 4 / mv.ppm]); x.stroke(); x.setLineDash([]);
+    { const PAL = ['#f4ead2', '#dfead0', '#f3dccd', '#dfe2f2', '#ece5c6', '#d5e8e3'], P = globe.paths(mv.ppm); x.lineJoin = 'round';
+      for (const { c, p, i } of P) { x.fillStyle = c.name === 'Somalia' ? (mv.ppm > .003 ? '#efe9dc' : '#ffd76e') : c.name === 'Antarctica' || c.name === 'Greenland' ? '#f7fafc' : PAL[(i * 5 + (i >> 2)) % 6]; x.fill(p, 'evenodd'); }
+      x.strokeStyle = 'rgba(120,108,88,.75)'; x.lineWidth = .8 / mv.ppm; for (const { p } of P) x.stroke(p); x.fillStyle = '#a8d4ec'; for (const l of globe.LAKES) globe.lake(x, l); }
+    if (mv.ppm > .0012) for (const c of GL.CITY) { x.fillStyle = 'rgba(214,206,190,.95)'; x.beginPath(); x.arc(c.x, c.z, c.r, 0, 7); x.fill(); x.strokeStyle = '#7d8590'; x.lineWidth = Math.max(60, 4 / mv.ppm); x.beginPath(); x.moveTo(c.ax - c.s * c.len / 2, c.az - c.c * c.len / 2); x.lineTo(c.ax + c.s * c.len / 2, c.az + c.c * c.len / 2); x.stroke(); }
     // city blocks in runway frame
     x.save(); const R = W.RW;
     x.transform(R.dx, R.dz, R.nx, R.nz, R.x, R.z);
@@ -1017,9 +1048,18 @@ function drawMap() {
   // labels
   x.textAlign = 'center'; x.textBaseline = 'middle';
   { x.font = '600 12px Inter, system-ui, sans-serif';
-    for (const t of S2.TOWNS) { if (mv.ppm > 0.02) continue; const [sx, sy] = m2s(t.x, t.z); if (sx < -60 || sx > mW + 60 || sy < -20 || sy > mH + 20) continue; if (mv.ppm < 0.0006 && t.r < 2000) continue;
+    for (const t of S2.TOWNS) { if (mv.ppm > 0.02 || mv.ppm < .00028) continue; const [sx, sy] = m2s(t.x, t.z); if (sx < -60 || sx > mW + 60 || sy < -20 || sy > mH + 20) continue; if (mv.ppm < 0.0006 && t.r < 2000) continue;
       x.fillStyle = t.ap ? '#1a5fb4' : '#5a6b7b'; x.beginPath(); x.arc(sx, sy, t.ap ? 4.5 : 3.2, 0, 7); x.fill(); x.fillStyle = sat ? '#fff' : '#203040'; if (sat) { x.shadowColor = '#000'; x.shadowBlur = 3; } x.textAlign = 'left'; x.fillText(t.name + (t.ap ? ' ✈' : ''), sx + 7, sy); x.shadowBlur = 0; x.textAlign = 'center'; }
-    if (mv.ppm < 0.02) { const [sx, sy] = m2s(4000, -3000); x.fillStyle = '#1a5fb4'; x.beginPath(); x.arc(sx, sy, 5, 0, 7); x.fill(); x.fillStyle = sat ? '#fff' : '#203040'; x.font = '700 12.5px Inter, system-ui, sans-serif'; x.textAlign = 'left'; x.fillText('Mogadishu ✈', sx + 8, sy); x.textAlign = 'center'; }
+    if (mv.ppm < 0.02) { const [sx, sy] = m2s(4000, -3000); x.fillStyle = '#1a5fb4'; x.beginPath(); x.arc(sx, sy, 5, 0, 7); x.fill(); x.fillStyle = sat ? '#fff' : '#203040'; x.font = '700 12.5px Inter, system-ui, sans-serif'; x.textAlign = 'left'; x.lineJoin = 'round'; if (mv.ppm < .0004) { x.lineWidth = 3; x.strokeStyle = sat ? 'rgba(0,0,0,.65)' : 'rgba(255,255,255,.85)'; x.strokeText(both('Muqdisho ✈', 'Mogadishu ✈'), sx + 8, sy); } x.fillText(both('Muqdisho ✈', 'Mogadishu ✈'), sx + 8, sy); x.textAlign = 'center'; }
+  }
+  if (mv.ppm < .02) { // countries and world cities, without labels on top of each other
+    const box = [], fit = (a, b, c, d) => { if (box.some(u => a < u[2] && c > u[0] && b < u[3] && d > u[1])) return false; box.push([a, b, c, d]); return true; }; { const [a, b] = m2s(4000, -3000); box.push([a - 8, b - 9, a + 96, b + 9]); }
+    const big = mv.ppm < .00006, cs = GL.CITY.map(c => [c, ...m2s(c.ax, c.az)]).filter(([, a, b]) => a > -20 && a < mW + 20 && b > -10 && b < mH + 10);
+    for (const [c, a, b] of cs) { const on = sel && sel.world === c; x.fillStyle = on ? '#e0632a' : '#1a5fb4'; x.beginPath(); x.arc(a, b, on ? 6 : big ? 3 : 4.2, 0, 7); x.fill(); x.lineWidth = 1.2; x.strokeStyle = '#fff'; x.stroke(); }
+    x.textBaseline = 'middle'; x.lineJoin = 'round'; const tx = (t, a, b, col) => { x.lineWidth = 3; x.strokeStyle = sat ? 'rgba(0,0,0,.65)' : 'rgba(255,255,255,.85)'; x.strokeText(t, a, b); x.fillStyle = sat ? '#fff' : col; x.fillText(t, a, b); };
+    x.textAlign = 'center'; for (const c of [...globe.LAND].sort((a, b) => b.size - a.size)) { const w = c.size * mv.ppm; if (w < 34 || c.lx === undefined || w > mW * 2.5) continue; const [a, b] = m2s(c.lx, c.lz); if (a < 0 || a > mW || b < 0 || b > mH) continue; const f = clamp(w / 9, 10, 17); x.font = `700 ${f}px Inter, system-ui, sans-serif`; const n = both(GL.COUNTRY_SO[c.name] || GL.countryEn(c.name), GL.countryEn(c.name)), l = x.measureText(n).width; if (l > w * 1.5 && w < 160) continue; if (fit(a - l / 2 - 2, b - f / 2, a + l / 2 + 2, b + f / 2)) tx(n, a, b, '#6b6047'); }
+    x.textAlign = 'left'; x.font = '600 12px Inter, system-ui, sans-serif'; cs.sort((p, q) => (sel && sel.world === q[0]) - (sel && sel.world === p[0]) || q[0].r - p[0].r); for (const [c, a, b] of cs) { const n = both(c.so, c.name), l = x.measureText(n).width; if (fit(a - 5, b - 8, a + 9 + l, b + 8)) tx(n, a + 8, b, '#17324d'); }
+    x.textAlign = 'center';
   }
   if (mv.ppm > 0.02) {
     x.font = 'italic 600 11px Inter, system-ui, sans-serif';
@@ -1040,7 +1080,7 @@ function drawMap() {
   { const pl = J.car || walk || S, [sx, sy] = m2s(pl.x, pl.z); x.save(); x.translate(sx, sy); x.rotate(pl.psi); x.fillStyle = '#0d4fa3'; x.strokeStyle = '#fff'; x.lineWidth = 1.5;
     x.beginPath(); x.moveTo(0, -11); x.lineTo(2, -3); x.lineTo(10, 2); x.lineTo(10, 4); x.lineTo(2, 2); x.lineTo(1.5, 7); x.lineTo(4, 9.5); x.lineTo(4, 11); x.lineTo(0, 10); x.lineTo(-4, 11); x.lineTo(-4, 9.5); x.lineTo(-1.5, 7); x.lineTo(-2, 2); x.lineTo(-10, 4); x.lineTo(-10, 2); x.lineTo(-2, -3); x.closePath(); x.fill(); x.stroke(); x.restore(); }
   // scale bar
-  const nm = mv.ppm * 1852, segs = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200], seg = segs.find(s => s * nm > 60) || 200;
+  const nm = mv.ppm * 1852, segs = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000], seg = segs.find(s => s * nm > 60) || 5000;
   x.fillStyle = sat ? '#fff' : '#203040'; x.fillRect(12, mH - 34, seg * nm, 3); x.font = '600 11px Inter'; x.textAlign = 'left'; x.fillText(seg + ' nm', 12, mH - 44);
   x.restore();
 }
@@ -1049,16 +1089,16 @@ function drawMap() {
   c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
   c.addEventListener('pointermove', e => {
     const p = ptrs.get(e.pointerId); if (!p) return;
-    if (ptrs.size === 2) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) mv.ppm = clamp(mv.ppm * d / pinch, 0.00025, 1.5); pinch = d; moved = 99; drawMap(); return; }
+    if (ptrs.size === 2) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) mv.ppm = clamp(mv.ppm * d / pinch, mapMin(), 1.5); pinch = d; moved = 99; drawMap(); return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy); p.x = e.clientX; p.y = e.clientY;
     mv.cx -= dx / mv.ppm; mv.cz -= dy / mv.ppm; drawMap();
   });
   c.addEventListener('pointerup', e => {
-    if (ptrs.size === 1 && moved < 6) { const r = c.getBoundingClientRect(); const wx = mv.cx + (e.clientX - r.left - mW / 2) / mv.ppm, wz = mv.cz + (e.clientY - r.top - mH / 2) / mv.ppm; select({ name: 'Dropped pin', x: wx, z: wz }); renderList(); drawMap(); }
+    if (ptrs.size === 1 && moved < 6) { const r = c.getBoundingClientRect(); const wx = mv.cx + (e.clientX - r.left - mW / 2) / mv.ppm, wz = mv.cz + (e.clientY - r.top - mH / 2) / mv.ppm; if (mv.ppm < .02) { let hit = null, hd = 24 / mv.ppm; for (const c of GL.CITY) { const d = Math.hypot(c.ax - wx, c.az - wz); if (d < hd) { hd = d; hit = c; } } if (hit) { ptrs.delete(e.pointerId); navTab = 'world'; pickCity(hit, false); const on = $('navList').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); return; } } select({ name: 'Dropped pin', x: wx, z: wz }); renderList(); drawMap(); }
     ptrs.delete(e.pointerId); pinch = 0;
   });
   c.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch = 0; });
-  c.addEventListener('wheel', e => { e.preventDefault(); mv.ppm = clamp(mv.ppm * Math.exp(-e.deltaY * 0.0015), 0.00025, 1.5); drawMap(); }, { passive: false });
+  c.addEventListener('wheel', e => { e.preventDefault(); mv.ppm = clamp(mv.ppm * Math.exp(-e.deltaY * 0.0015), mapMin(), 1.5); drawMap(); }, { passive: false });
 }
 
 // ---------------- audio ----------------
@@ -1124,6 +1164,7 @@ const rwyNum = h => String(Math.round(((h * R2D % 360) + 360) % 360 / 10) || 36)
 const AIRPORTS = [
   { id: 'MGQ', name: 'Mogadishu', full: 'Aden Adde International', x: W.rw(W.RW.len / 2, 0).x, z: W.rw(W.RW.len / 2, 0).z, hdg: RWH, len: W.RW.len, mgq: true },
   ...S2.TOWNS.filter(t => t.ap).map(t => ({ id: { Hargeisa: 'HGA', Burao: 'BUO', Berbera: 'BBO', Bosaso: 'BSA', Garowe: 'GGR', Galkayo: 'GLK', Beledweyne: 'BLW', Baidoa: 'BIB', Kismayo: 'KMU' }[t.name] || t.name.slice(0, 3).toUpperCase(), name: t.name, full: t.name + ' Airport', x: t.ap.x, z: t.ap.z, hdg: t.ap.hdg, len: t.ap.len, town: t })),
+  ...GL.CITY.map(c => ({ id: c.id, name: c.name, full: c.name + ' Airport', x: c.ax, z: c.az, hdg: c.hdg, len: c.len, world: c })),
 ];
 const apById = id => AIRPORTS.find(a => a.id === id);
 const nearestAirport = (x, z) => { let b = null, bd = 1e12; for (const a of AIRPORTS) { const d = Math.hypot(a.x - x, a.z - z); if (d < bd) { bd = d; b = a; } } return { ap: b, d: bd }; };
@@ -1139,14 +1180,14 @@ function startFlight(fromId, toId, start, type, weather) {
   setWeather(weather, true);
   const num = 100 + Math.floor(Math.random() * 300);
   Object.assign(FL, { on: true, from: A, to: B, num: 'JBW' + num, call: 'Jubba ' + String(num).split('').join(' '), pax: type === 'atr' ? 52 + Math.floor(Math.random() * 16) : 110 + Math.floor(Math.random() * 35), t0: performance.now(), done: false, simRate: 1, reqs: {} });
-  const dist = Math.hypot(B.x - A.x, B.z - A.z);
+  const dist = GL.dist(A.x, A.z, B.x, B.z); globe.update(A.x, A.z, 0); wT = 0;
   if (A.mgq && start === 'gate') reset('apron', true); else {
     const h = activeEnd(A), th = threshold(A, h);
     reset({ name: A.name, ap: { x: A.x, z: A.z, hdg: h, len: A.len } }, true);
     Object.assign(S, { x: th.x, z: th.z, psi: h }); FL.reqs.taxi = FL.reqs.push = true;
   }
   const spec = specOf(type), cruiseKt = AC[type].cruiseKt || (type === 'atr' ? 260 : 400), hours = dist / 1852 / cruiseKt + 0.35;
-  S.fuel = Math.min(spec.fuelMax, Math.round(hours * 3600 * spec.burn * 0.62 * 1.25 + spec.fuelMax * 0.12)); FL.fuel0 = S.fuel;
+  S.fuel = Math.min(dist > 2e6 ? 1e9 : spec.fuelMax, Math.round(hours * 3600 * spec.burn * 0.62 * 1.25 + spec.fuelMax * 0.12)); FL.fuel0 = S.fuel;
   setCourse({ name: B.name, x: B.x, z: B.z }); ap.alt = dist > 200000 ? (type === 'atr' ? 17000 : 31000) : dist > 60000 ? 12000 : 5000;
   closePanels(); $('planPanel').hidden = true; FL.stage = S.onGround ? (A.mgq && start === 'gate' ? 'gate' : 'hold') : 'air';
   toast(`${FL.num} · ${A.name} → ${B.name} · ${FL.pax} passengers · ${(dist / 1852).toFixed(0)} nm`, 5);
@@ -1181,7 +1222,7 @@ $('rfStay').addEventListener('click', () => { $('repFlight').hidden = true; });
 
 // ---------- planner UI ----------
 function openPlanner(fromId) {
-  const opts = AIRPORTS.map(a => `<option value="${a.id}">${a.name} (${a.id})</option>`).join('');
+  const op = L => L.map(a => `<option value="${a.id}">${T(a.name)} (${a.id})</option>`).join(''), opts = `<optgroup label="${both('Soomaaliya', 'Somalia')}">${op(AIRPORTS.filter(a => !a.world))}</optgroup>` + GL.REGIONS.map(([k, en, so]) => `<optgroup label="${both(so, en)}">${op(AIRPORTS.filter(a => a.world && a.world.reg === k))}</optgroup>`).join('');
   $('pFrom').innerHTML = opts; $('pTo').innerHTML = opts;
   $('pFrom').value = fromId || 'MGQ'; $('pTo').value = $('pFrom').value === 'MGQ' ? 'HGA' : 'MGQ'; $('pWx').value = wx;
   document.querySelectorAll('#planPanel [data-ac]').forEach(b => b.classList.toggle('on', b.dataset.ac === acType));
@@ -1191,7 +1232,7 @@ let planAc = null;
 function planSummary() {
   const A = apById($('pFrom').value), B = apById($('pTo').value), ty = planAc || acType;
   $('pStart').options[0].disabled = !A.mgq; if (!A.mgq) $('pStart').value = 'runway';
-  const nm = Math.hypot(B.x - A.x, B.z - A.z) / 1852, kt = ty === 'atr' ? 260 : 400, mins = nm / kt * 60 + 20;
+  const nm = GL.dist(A.x, A.z, B.x, B.z) / 1852, kt = ty === 'atr' ? 260 : 400, mins = nm / kt * 60 + 20;
   const cells = [['Distance', Math.round(nm) + ' nm'], ['Time', mins < 60 ? Math.round(mins) + ' min' : (mins / 60).toFixed(1) + ' h'], ['Cruise', ty === 'atr' ? 'FL170' : 'FL310'], ['Tip', mins > 25 ? 'Use autopilot and ⏩' : 'Short hop, fly by hand']];
   $('planSum').innerHTML = cells.map(([k, v]) => `<div>${k}<b>${v}</b></div>`).join('');
   $('pGo').disabled = A === B;
@@ -1246,7 +1287,7 @@ function atcContext() {
 }
 function openAtc() {
   const p = $('atcPanel'); p.hidden = !p.hidden; if (p.hidden) return; $('chk').hidden = true;
-  const { near, reqs } = atcContext(); $('atcFreq').textContent = (near ? near.name.toUpperCase() + (near.mgq ? ' TOWER · 118.10' : ' TOWER · 119.70') : 'SOMALIA CONTROL · 125.20');
+  const { near, reqs } = atcContext(); $('atcFreq').textContent = (near ? near.name.toUpperCase() + (near.mgq ? ' TOWER · 118.10' : ' TOWER · 119.70') : (inHorn(S.x, S.z) ? 'SOMALIA' : regName(S.x, S.z).toUpperCase()) + ' CONTROL · 125.20');
   const box = $('atcReqs'); box.innerHTML = '';
   for (const [k, label, fn] of reqs) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { pilotSay(label); setTimeout(() => atcSay(near, fn()), 900); FL.reqs = FL.reqs || {}; FL.reqs[k] = true; p.hidden = true; }; box.append(b); }
   if (!reqs.length) { const d = document.createElement('div'); d.textContent = 'Nothing to request right now.'; d.style.color = 'var(--mute)'; box.append(d); }
@@ -1256,7 +1297,7 @@ let atcAuto = {};
 function atcAutoCalls() {
   if (!FL.on) return;
   const alt = altNow(), here = nearestAirport(S.x, S.z);
-  if (!S.onGround && alt > 1500 && !atcAuto.dep) { atcAuto.dep = true; FL.stage = 'air'; atcSay(FL.from, `${FL.call}, contact Somalia Control on 125.2. Good flight.`); }
+  if (!S.onGround && alt > 1500 && !atcAuto.dep) { atcAuto.dep = true; FL.stage = 'air'; atcSay(FL.from, `${FL.call}, contact ${FL.from.world ? GL.countryEn(FL.from.world.country) : 'Somalia'} Control on 125.2. Good flight.`); }
   if (!S.onGround && FL.to && Math.hypot(FL.to.x - S.x, FL.to.z - S.z) < 45000 && !atcAuto.app) { atcAuto.app = true; atcSay(FL.to, `${FL.call}, ${FL.to.name} approach, descend to 3,000 feet, expect runway ${rwyNum(activeEnd(FL.to))}.`); }
   if (S.onGround && S.lastTouch && Math.abs(S.V) < 15 && FL.to && here.ap === FL.to && here.d < FL.to.len / 2 + 2500 && !atcAuto.arr) { atcAuto.arr = true; atcSay(FL.to, `${FL.call}, welcome to ${FL.to.name}. Vacate the runway and taxi to the apron.`); }
   if (S.onGround && S.lastTouch && Math.abs(S.V) < 1 && FL.to && here.ap === FL.to && here.d < FL.to.len / 2 + 2500) finishFlight();
@@ -1462,6 +1503,7 @@ function openSettings() {
   segSync('todSeg2', 'tod', tod); segSync('wxSeg2', 'wx', wx); segSync('vcSeg', 'v', voiceOn ? 1 : 0); segSync('atSeg', 'v', SET.atcVoice ? 1 : 0); segSync('tcSeg2', 'tc', tcMode); segSync('ivSeg', 'v', SET.inv ? 1 : 0); segSync('ezSeg', 'v', SET.easy !== false ? 1 : 0); $('fsRow').hidden = !document.fullscreenEnabled || !!(window.JB && JB.side); segSync('fsSeg', 'v', document.fullscreenElement ? 1 : 0);
   $('volR').value = SET.volume; $('setPanel').hidden = false;
 }
+mtap('mWorld', () => { closeMenu(); openWorld(); });
 const segOn = (id, f) => document.querySelectorAll('#' + id + ' button').forEach(b => b.addEventListener('click', () => { f(b.dataset); openSettings(); }));
 segOn('qSeg2', d => { if (d.q !== Q) setQuality(d.q); });
 segOn('shSeg', d => { const on = d.v === '1'; if (on && Q === 'low') return toast('Shadows need Medium or High quality', 2); if (on !== SET.shadows) { SET.shadows = on; saveSet(); try { location.reload(); } catch (e) {} } });
@@ -1531,6 +1573,23 @@ function doorTags() {
 // aircraft waiting at the regional airports, created when you get close
 const regDone = new Set(); let regT = 0;
 const STAND2 = W.rw(1600, 330), standDist = () => Math.hypot(plane.position.x - STAND2.x, plane.position.z - STAND2.z);
+let wT = 0; const farOut = () => Math.abs(S.x) > 1200000 || Math.abs(S.z) > 1200000;
+function worldTick(t) {
+  if (t < wT) return; wT = t + .4; { const h = inHorn(S.x, S.z); nightLights.forEach(l => { l.visible = !!l.userData.on && h; }); } const f = farOut(); globe.update(S.x, S.z, S.y); ground.sea.position.x = Math.round(S.x / 1e5) * 1e5; ground.sea.position.z = Math.round(S.z / 1e5) * 1e5;
+  if (sun.castShadow && (sun.shadow.intensity === 0) !== f) { sun.shadow.intensity = f ? 0 : 1; sun.shadow.autoUpdate = !f; } // shadow maps lose precision thousands of km from the origin
+}
+// start at any airport in the world
+function goCity(c) { toast(both(c.so + ' waa la diyaarinayaa…', 'Preparing ' + c.name + '…'), 3); setTimeout(() => { wT = 0; globe.update(c.ax, c.az, 0); reset({ name: c.name, ap: c.ap }); wT = 0; toast(both(c.so + ', ' + (GL.COUNTRY_SO[c.country] || c.country) + '. Biriigga fur oo kac.', c.name + ', ' + GL.countryEn(c.country) + '. Release the brake and take off.'), 5); }, 60); }
+// abroad, "runway" and "landing" mean the airport you are near, not Mogadishu
+const abroad = () => { const q = nearestAirport(S.x, S.z); return q.ap.world && q.d < 150000 ? q.ap : null; };
+function again(k) { const a = k === 'apron' ? null : abroad(); if (!a) return reset(k); $('endPanel').hidden = true; $('ctrlPanel').hidden = true; if (k === 'runway') return goCity(a.world); setCourse({ name: a.name, x: a.x, z: a.z }); S.crashed = null; jumpNear(); if (!HELI()) Object.assign(S, { gearDown: true, gearPos: 1, flapIdx: 4, flapDeg: 25 }); }
+// skip the long cruise: appear on a straight approach to the place the course points at
+function jumpNear() {
+  if (!course || walk || J.busy()) return; const a = AIRPORTS.reduce((b, q) => { const d = Math.hypot(q.x - course.x, q.z - course.z); return d < 26000 && (!b || d < b.d) ? { q, d } : b; }, null), fuel = S.fuel, hdg = a ? activeEnd(a.q) : Math.atan2(course.x - S.x, -(course.z - S.z)), T0 = a ? threshold(a.q, hdg) : course, R = 24000;
+  const x = T0.x - Math.sin(hdg) * R, z = T0.z + Math.cos(hdg) * R, y = a ? 1150 : 1500; globe.update(T0.x, T0.z, 0); reset('city', true); Object.assign(S, { x, z, y, psi: (hdg + Math.PI * 2) % (Math.PI * 2), fuel: fuel == null ? fuel : Math.max(fuel * .35, 600) }); if (HELI()) Object.assign(S, { hvx: Math.sin(hdg) * S.V, hvz: -Math.cos(hdg) * S.V });
+  ap.hdg = Math.round(S.psi * R2D); ap.alt = Math.round(altNow() / 100) * 100; ap.spd = Math.round(S.V * 1.944 / 5) * 5; camS.heading = S.psi; locCur = null; wT = 0; resetView(); updatePlane(0); prefill(); atcAuto.dep = true;
+  toast(both('Waad u dhowdahay ' + T(course.name) + '. Toos u soco, awoodda yaree, kadib deg.', 'Close to ' + course.name + '. Go straight, reduce power and land.'), 6);
+}
 function regionalParking(dt) { regT -= dt; if (regT > 0) return; regT = .7; const far = Q === 'low' ? 1500 : 3200; for (const g of parked) g.visible = Math.hypot(g.position.x - camera.position.x, g.position.y - camera.position.y, g.position.z - camera.position.z) < far; for (const t of S2.TOWNS) if (t.ap && !regDone.has(t.name) && Math.hypot(t.ap.x - S.x, t.ap.z - S.z) < 9000) { regDone.add(t.name); const types = [['atr', -120], ['uh', 10], ['mi17', 80]]; for (const [ty, u] of types) { const g = makePlane(ty), s = Math.sin(t.ap.hdg), c = Math.cos(t.ap.hdg); g.userData.parked = true; g.position.set(t.ap.x - c * 200 + s * u, GH + GEAR_H, t.ap.z - s * 200 - c * u); g.rotation.y = -(t.ap.hdg + Math.PI / 2); scene.add(g); parked.push(g); if (renderer.shadowMap.enabled) g.traverse(o => { if (o.isMesh) o.castShadow = !o.material.transparent; }); g.userData.col = parkCollider(g.position.x, g.position.z, AC[ty].heli ? .45 : 1); } break; } }
 function menuCamera(t) {
   const a = t * 0.08, r = { atr: 30, b737: 42, c130: 44, c17: 62, mig: 20, f16: 21, mi17: 26, uh: 19, scout: 13 }[acType] || 36;
@@ -1579,6 +1638,9 @@ function loop(now) {
     }
     if (n >= 12 * FL.simRate) acc = 0;
   }
+  if (S.x > GL.WX1) S.x -= GL.WX1 - GL.WX0; else if (S.x < GL.WX0) S.x += GL.WX1 - GL.WX0; // once around the earth
+  if ((S.z < GL.WZ0 && Math.cos(S.psi) > 0) || (S.z > GL.WZ1 && Math.cos(S.psi) < 0)) { S.psi = (Math.PI - S.psi + Math.PI * 4) % (Math.PI * 2); if (HELI()) S.hvz = -S.hvz; camS.heading = S.psi; toast(both('Waa cirifka dunida. Waan soo noqonay.', 'That is the pole. Turning back.'), 3); }
+  worldTick(t);
   if (S.onGround !== wasGr) { if (S.onGround && S.V > 30 && SET.abrk) abrkOn = true; wasGr = S.onGround; }
   if (S.onGround) { if (ap.on) apOff('Autopilot off'); if (ap.athr && S.V * 1.944 < 100) ap.athr = false; }
   if (!J.ownsPhysics()) { simEvents(); callouts(); landingReport(); if (!J.cab) cabinPA(); opsUpdate(dt); }
@@ -1615,21 +1677,21 @@ addEventListener('resize', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ac) ac.suspend().catch(() => {}); else if (ac && !muted) ac.resume().catch(() => {}); });
 
-window.__dbg = { get strike() { return strike; }, goRange, RANGES, get S() { return S; }, SITTERS, lineup: (L, X = 20, Z = 22) => { const g = new THREE.Group(); L.forEach((o, i) => { const q = buildPerson(o), p = termXZ(X + i * .95, Z); q.position.set(p.x, .11, p.z); q.rotation.y = -RWH + Math.PI / 2 + Math.PI + (o.ry || 0); const P = q.userData.person; P.mode = o.mode || 'idle'; for (let k = 0; k < 30; k++) P.update(.05, o.v || 0); q.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.add(q); }); scene.add(g); return L.length; }, loc: () => { const { u, v } = W.toUV(walk.x, walk.z); return [+(u - 1600).toFixed(1), +(440 - v).toFixed(1), +(walk.y || 0).toFixed(2), walk.hall]; }, walkTo: (X, Z, n) => { const p = termXZ(X, Z); keys.add('KeyW'); keys.add('ShiftLeft'); for (let i = 0; i < n * 10; i++) { if (Math.hypot(p.x - walk.x, p.z - walk.z) < .5) break; walk.psi = Math.atan2(p.x - walk.x, -(p.z - walk.z)); walkUpdate(.05); } keys.delete('KeyW'); keys.delete('ShiftLeft'); return window.__dbg.loc(); }, shot: c => { S.parking = true; updatePlane(0); camera.near = .1; camera.fov = 62; camera.position.set(c[0], c[1], c[2]); camera.up.set(0, 1, 0); camera.lookAt(c[3], c[4], c[5]); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const sk = skyMat.userData.mesh; sk.position.copy(camera.position); sk.scale.setScalar(camera.far * .8); for (let i = 0; i < 12; i++) updateTerminal(.05, camera.position, false, true); updateEnvMap(); if (sun.castShadow) { const h = 90, k = sun.shadow.camera; k.left = k.bottom = -h; k.right = k.top = h; k.updateProjectionMatrix(); sun.target.position.set((c[0] + c[3]) / 2, 0, (c[2] + c[5]) / 2); sun.position.copy(skyMat.uniforms.sun.value).multiplyScalar(2000).add(sun.target.position); sun.target.updateMatrixWorld(); } renderer.render(scene, camera); }, cityFill: (x, z) => { for (let i = 0; i < 40; i++) cityMesh.update(x, z, 30); }, info: () => ({ pend: cityMesh.pending, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries }),  get troops() { return troops; }, troopAction, acSpec, forceBolt: () => { boltT = 0; stormUpdate(0.016); }, exitAircraft, leaveSeat, board, get J() { return J; }, wkeys, goTerminal, toggleTerminal, termXZ, get apt() { return apt; }, get walk() { return walk; }, startFlight, startTutorial, openPlanner, FL, setRate, useAircraft, get acType() { return acType; }, W, mv, camS, setWeather, get SET() { return SET; }, ap, setTod, toggleAP, get ground() { return ground; } };
+window.__dbg = { get globe() { return globe; }, GL, goCity, jumpNear, openWorld, env, setCourse, get strike() { return strike; }, goRange, RANGES, get S() { return S; }, SITTERS, lineup: (L, X = 20, Z = 22) => { const g = new THREE.Group(); L.forEach((o, i) => { const q = buildPerson(o), p = termXZ(X + i * .95, Z); q.position.set(p.x, .11, p.z); q.rotation.y = -RWH + Math.PI / 2 + Math.PI + (o.ry || 0); const P = q.userData.person; P.mode = o.mode || 'idle'; for (let k = 0; k < 30; k++) P.update(.05, o.v || 0); q.traverse(m => { if (m.isMesh) m.castShadow = true; }); g.add(q); }); scene.add(g); return L.length; }, loc: () => { const { u, v } = W.toUV(walk.x, walk.z); return [+(u - 1600).toFixed(1), +(440 - v).toFixed(1), +(walk.y || 0).toFixed(2), walk.hall]; }, walkTo: (X, Z, n) => { const p = termXZ(X, Z); keys.add('KeyW'); keys.add('ShiftLeft'); for (let i = 0; i < n * 10; i++) { if (Math.hypot(p.x - walk.x, p.z - walk.z) < .5) break; walk.psi = Math.atan2(p.x - walk.x, -(p.z - walk.z)); walkUpdate(.05); } keys.delete('KeyW'); keys.delete('ShiftLeft'); return window.__dbg.loc(); }, shot: c => { S.parking = true; updatePlane(0); camera.near = .1; camera.fov = 62; camera.position.set(c[0], c[1], c[2]); camera.up.set(0, 1, 0); camera.lookAt(c[3], c[4], c[5]); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); const sk = skyMat.userData.mesh; sk.position.copy(camera.position); sk.scale.setScalar(camera.far * .8); for (let i = 0; i < 12; i++) updateTerminal(.05, camera.position, false, true); updateEnvMap(); if (sun.castShadow) { const h = 90, k = sun.shadow.camera; k.left = k.bottom = -h; k.right = k.top = h; k.updateProjectionMatrix(); sun.target.position.set((c[0] + c[3]) / 2, 0, (c[2] + c[5]) / 2); sun.position.copy(skyMat.uniforms.sun.value).multiplyScalar(2000).add(sun.target.position); sun.target.updateMatrixWorld(); } renderer.render(scene, camera); }, cityFill: (x, z) => { for (let i = 0; i < 40; i++) cityMesh.update(x, z, 30); }, info: () => ({ pend: cityMesh.pending, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries }),  get troops() { return troops; }, troopAction, acSpec, forceBolt: () => { boltT = 0; stormUpdate(0.016); }, exitAircraft, leaveSeat, board, get J() { return J; }, wkeys, goTerminal, toggleTerminal, termXZ, get apt() { return apt; }, get walk() { return walk; }, startFlight, startTutorial, openPlanner, FL, setRate, useAircraft, get acType() { return acType; }, W, mv, camS, setWeather, get SET() { return SET; }, ap, setTod, toggleAP, get ground() { return ground; } };
 // ---------------- talking to the first officer ----------------
 const TOWN_SO = { Hargeisa: 'hargeysa', Burao: 'burco', Berbera: 'berbera', Borama: 'boorama', Erigavo: 'ceerigaabo', 'Las Anod': 'laascaanood|lascanod', Bosaso: 'boosaaso|bosaaso', Qardho: 'qardho', Garowe: 'garoowe', Galkayo: 'gaalkacyo|galkacyo', Hobyo: 'hobyo', Dhusamareb: 'dhuusamareeb', Adado: 'cadaado', Beledweyne: 'beledweyne|baladweyne', Jowhar: 'jowhar', Balcad: 'balcad', Afgooye: 'afgooye', Merca: 'marka|merka', Barawe: 'baraawe', Baidoa: 'baydhabo|baidabo', Bardera: 'baardheere', Luuq: 'luuq', Kismayo: 'kismaayo', Jilib: 'jilib', Eyl: 'eyl', Zeila: 'saylac', Dolow: 'doolow' };
 const vfold = t => t.toLowerCase().replace(/dh/g, 'd').replace(/kh|x/g, 'h').replace(/c(?!h)/g, '').replace(/q/g, 'k').replace(/w/g, 'u').replace(/y/g, 'i').replace(/[^a-z ]/g, '').replace(/([a-z])\1+/g, '$1');
-function findTown(raw) { const t = ' ' + vfold(raw) + ' ', L = [['Mogadishu', 'mogadishu|muqdisho|xamar'], ...S2.TOWNS.map(q => [q.name, q.name + (TOWN_SO[q.name] ? '|' + TOWN_SO[q.name] : '')])]; for (const [n, w] of L) for (const k of w.split('|')) { const f = vfold(k); if (f.length > 3 && t.includes(' ' + f)) return n; } return null; }
+function findTown(raw) { const t = ' ' + vfold(raw) + ' ', L = [['Mogadishu', 'mogadishu|muqdisho|xamar'], ...S2.TOWNS.map(q => [q.name, q.name + (TOWN_SO[q.name] ? '|' + TOWN_SO[q.name] : '')]), ...GL.CITY.map(q => [q.name, q.name + '|' + q.so])]; for (const [n, w] of L) for (const k of w.split('|')) { const f = vfold(k); if (f.length > 3 && t.includes(' ' + f)) return n; } return null; }
 const soNum = n => String(n);
 function sayAlt() { return Math.max(0, Math.round((altNow()) / 50) * 50); }
 function voiceRun(u) {
   const id = u && u.id, air = !S.onGround, B = both, W_ = walk || J.cab || J.car; if (!u) return null; if (menuOpen && !['settings', 'hello', 'who', 'maker', 'thanks', 'joke', 'help', 'menu', 'plane', 'mute', 'day', 'night', 'sunset', 'dawn', 'rain', 'storm', 'fog', 'clear'].includes(id)) closeMenu(); if (paused && !['pause', 'menu', 'settings'].includes(id)) togglePause();
   const steer = o => { vcT = { t: 7, ...o }; if (ap.on) apOff(''); }, town = u.raw && findTown(u.raw);
-  if (town && !['whereq', 'land', 'plane', 'rain', 'day', 'night'].includes(id)) { const q = town === 'Mogadishu' ? { name: 'Mogadishu', x: 0, z: 0 } : S2.TOWNS.find(k => k.name === town), g = q.ap || q; if (W_) return B('Marka hore diyaaradda fuul, kadib ' + town + ' ayaan u duuli doonnaa.', 'Get in the aircraft first, then we can fly to ' + town + '.'); setCourse({ name: town, x: g.x, z: g.z }); const d = Math.round(Math.hypot(g.x - S.x, g.z - S.z) / 1000); if (air && !HELI()) { if (!ap.on) toggleAP(); if (ap.on) ap.nav = true; return B(`Haa Kabtan. Waxaan u duulaynaa ${town}, ${soNum(d)} kiiloomitir.`, `Yes Captain. Heading to ${town}, ${d} kilometres.`); } return B(`Jihada ${town} waan dejiyay, ${soNum(d)} kiiloomitir. Dheh “Duul” si aan u kacno.`, `Course set for ${town}, ${d} kilometres. Say “Take off” when ready.`); }
+  if (town && !['whereq', 'land', 'plane', 'rain', 'day', 'night'].includes(id)) { const q = town === 'Mogadishu' ? { name: 'Mogadishu', x: 0, z: 0 } : S2.TOWNS.find(k => k.name === town) || GL.CITY.find(k => k.name === town), g = q.ap || q; if (W_) return B('Marka hore diyaaradda fuul, kadib ' + T(town) + ' ayaan u duuli doonnaa.', 'Get in the aircraft first, then we can fly to ' + town + '.'); setCourse({ name: town, x: g.x, z: g.z }); const d = Math.round(GL.dist(S.x, S.z, g.x, g.z) / 1000); if (air && !HELI()) { if (!ap.on) toggleAP(); if (ap.on) ap.nav = true; return B(`Haa Kabtan. Waxaan u duulaynaa ${T(town)}, ${soNum(d)} kiiloomitir.`, `Yes Captain. Heading to ${town}, ${d} kilometres.`); } return B(`Jihada ${T(town)} waan dejiyay, ${soNum(d)} kiiloomitir. Dheh “Duul” si aan u kacno.`, `Course set for ${town}, ${d} kilometres. Say “Take off” when ready.`); }
   switch (id) {
     case 'plane': case 'switch': if (id === 'switch') { openQuick(); return B('Dooro diyaaradda aad rabto.', 'Choose the aircraft you want.'); } if (menuOpen) closeMenu(); switchTo(u.type); return B(AC[u.type].name + ', waa diyaar Kabtan.', AC[u.type].name + ' is ready, Captain.');
-    case 'takeoff': if (W_) return B('Marka hore diyaaradda fuul.', 'Get in the aircraft first.'); if (air) { steer({ up: .5, t: 5 }); return B('Hawada horeba waan joognaa. Kor ayaan u kacaynaa.', 'We are already flying. Climbing.'); } if (HELI()) { S.engOn = true; S.parking = false; steer({ up: 1, t: 9 }); return B('Kor ayaan u kacaynaa.', 'Lifting off.'); } if (!onRunway()) reset('runway'); S.parking = false; S.engOn = true; if (S.flapIdx < 1) flaps(1); S.thr = 1; vcT = null; return B('Awood buuxda. Waan kacaynaa Kabtan!', 'Full power. Here we go, Captain!');
-    case 'land': if (W_) return B('Diyaaradda ma dhex joogno.', 'We are not in the aircraft.'); reset('landing'); return B('Runway-ga ayaan ku toosan nahay. Lugaha way hoosayaan. Si tartiib ah u soo deg.', 'We are lined up on final approach with the gear down. Bring her in gently.');
+    case 'takeoff': if (W_) return B('Marka hore diyaaradda fuul.', 'Get in the aircraft first.'); if (air) { steer({ up: .5, t: 5 }); return B('Hawada horeba waan joognaa. Kor ayaan u kacaynaa.', 'We are already flying. Climbing.'); } if (HELI()) { S.engOn = true; S.parking = false; steer({ up: 1, t: 9 }); return B('Kor ayaan u kacaynaa.', 'Lifting off.'); } if (!onRunway()) { if (abroad()) { again('runway'); return B('Runway-ga ayaan ku geynayaa. Mar kale dheh “Duul”.', 'Putting you on the runway. Say “Take off” again.'); } reset('runway'); } S.parking = false; S.engOn = true; if (S.flapIdx < 1) flaps(1); S.thr = 1; vcT = null; return B('Awood buuxda. Waan kacaynaa Kabtan!', 'Full power. Here we go, Captain!');
+    case 'land': if (W_) return B('Diyaaradda ma dhex joogno.', 'We are not in the aircraft.'); again('landing'); return B('Runway-ga ayaan ku toosan nahay. Lugaha way hoosayaan. Si tartiib ah u soo deg.', 'We are lined up on final approach with the gear down. Bring her in gently.');
     case 'engOn': if (!S.engOn) toggleEng(); return B('Matoorradu way shidan yihiin.', 'Engines are running.'); case 'engOff': if (air) return B('Maya Kabtan, hawada ayaan joognaa!', 'Negative Captain, we are in the air!'); if (S.engOn) toggleEng(); return B('Matoorrada waan damiyay.', 'Engines are shut down.');
     case 'altset': case 'climb': case 'descend': { if (W_) return null; const n = u.n; if (n && n >= 300) { if (HELI() || !air) { steer({ up: n > altNow() ? 1 : -1, alt: n, t: 90 }); } else { if (!ap.on) toggleAP(); if (ap.on) { ap.alt = clamp(n, 500, 39000); } } return B(`Haa. Joogga ${soNum(n)} fuudh.`, `Roger. Altitude ${n} feet.`); } if (id === 'altset') return B(`Waxaan joognaa ${soNum(sayAlt())} fuudh.`, `We are at ${sayAlt()} feet.`); if (!air && !HELI()) return B('Dhulka ayaan joognaa. Dheh “Duul”.', 'We are on the ground. Say “Take off”.'); if (id === 'climb') { steer({ up: .62 }); if (!HELI()) S.thr = Math.max(S.thr, .8); return B('Kor ayaan u kacaynaa.', 'Climbing.'); } if (!air) return B('Dhulka horeba waan joognaa.', 'We are already on the ground.'); steer({ up: -.55 }); return B('Hoos ayaan u degaynaa.', 'Descending.'); }
     case 'left': case 'right': case 'hdgset': case 'uturn': { if (W_) return null; const n = u.n, D = id === 'left' ? -1 : 1; if (!air) { steer({ tr: D, dr: .45, t: 3.5 }); return id === 'left' ? B('Bidix ayaan u leexanayaa.', 'Turning left.') : B('Midig ayaan u leexanayaa.', 'Turning right.'); } const h = id === 'uturn' ? S.psi + Math.PI * .995 : n !== null && id === 'hdgset' ? n * D2R : S.psi + D * (n && n <= 180 ? n : 45) * D2R; steer({ hdg: h, t: 60, up: altNow() < 700 ? .45 : 0 }); const hd = Math.round(((h * R2D) % 360 + 360) % 360); return id === 'left' ? B(`Bidix, jihada ${hd}.`, `Left turn, heading ${hd}.`) : id === 'right' ? B(`Midig, jihada ${hd}.`, `Right turn, heading ${hd}.`) : B(`Jihada ${hd}.`, `Heading ${hd}.`); }
@@ -1654,7 +1716,7 @@ function voiceRun(u) {
     case 'help': return B('Waxaad dhihi kartaa: Duul, Kor u kac, Hoos u deg, Bidix, Midig, Toosi, Lugaha qaad, U duul Hargeysa, F-16 ii keen, Xaggee joognaa, Habeen ka dhig.', 'You can say: Take off, Climb, Descend, Turn left, Turn right, Level, Gear up, Fly to Hargeisa, Give me the F-16, Where are we, Make it night.');
   } return null;
 }
-const onRunway = () => { const a = W.toUV(S.x, S.z), b = W.toUV(W.RW.x, W.RW.z), d = Math.abs(a.u - b.u); return Math.abs(a.v - b.v) < 30 && Math.abs(wrapPi(S.psi - RWH)) < .3 && d < W.RW.len * .45; };
+const onRunway = () => { const q = abroad(); if (q) { const e = (S.x - q.x) * Math.sin(q.hdg) - (S.z - q.z) * Math.cos(q.hdg), o = (S.x - q.x) * Math.cos(q.hdg) + (S.z - q.z) * Math.sin(q.hdg); return Math.abs(o) < 30 && Math.abs(Math.sin(S.psi - q.hdg)) < .3 && e * Math.sign(Math.cos(S.psi - q.hdg)) < q.len * .1; } const a = W.toUV(S.x, S.z), b = W.toUV(W.RW.x, W.RW.z), d = Math.abs(a.u - b.u); return Math.abs(a.v - b.v) < 30 && Math.abs(wrapPi(S.psi - RWH)) < .3 && d < W.RW.len * .45; };
 const voice = createVoice({ muted: () => muted, run: u => { const r = voiceRun(u); startAudio(); return r; }, context: () => J && J.cab && !$('crewBar').hidden ? ['water', 'tea', 'juice', 'meal', 'help'] : walk || (J && (J.cab || J.car)) ? ['enter', 'whereq', 'switch', 'help'] : S.onGround ? ['takeoff', 'engOn', 'fwd', 'back', 'left', 'right', 'switch', 'exit', 'help'] : ['climb', 'descend', 'left', 'right', 'level', 'apOn', 'gearUp', 'gearDown', 'altq', 'whereq', 'fuelq', 'land', 'smoke', 'switch', 'help'] });
 tap('bMic', () => voice.toggle());
 // Liquid Glass: Chrome can bend the picture behind a panel; other browsers get the blurred lens, and Low quality a light tint only

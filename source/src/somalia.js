@@ -57,7 +57,7 @@ export function regionName(x, z) {
 
 // ---------- country texture ----------
 export const CX0 = -900000, CZ0 = -1300000, CEXT = 1800000; // x: 37.2°E…53.4°E, z: 13.8°N…-2.5°S
-function paintCountry(cv) {
+function paintCountry(cv, more) {
   const ctx = cv.getContext('2d'), W = cv.width, s = W / CEXT;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0a4a73'; ctx.fillRect(0, 0, W, W);
   ctx.setTransform(s, 0, 0, s, -CX0 * s, -CZ0 * s);
@@ -65,6 +65,7 @@ function paintCountry(cv) {
   ctx.lineJoin = ctx.lineCap = 'round';
   // shallow coastal water
   for (const [w, col] of [[60000, 'rgba(20,110,150,0.35)'], [26000, 'rgba(40,150,170,0.45)'], [9000, 'rgba(90,190,190,0.55)']]) { path(LAND, true); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); }
+  if (more) more(ctx);
   path(LAND, true); ctx.fillStyle = '#b39466'; ctx.fill();
   ctx.save(); path(LAND, true); ctx.clip();
   // terrain tones: greener south-west, red-brown northern highlands, pale coastal dunes
@@ -89,8 +90,8 @@ function paintCountry(cv) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 export let countryCanvas = null;
-export function buildCountry(scene, renderer, q) {
-  const sz = { low: 1024, medium: 2048, high: 4096 }[q]; countryCanvas = mkCanvas(sz, sz); paintCountry(countryCanvas);
+export function buildCountry(scene, renderer, q, more) {
+  const sz = { low: 1024, medium: 2048, high: 4096 }[q]; countryCanvas = mkCanvas(sz, sz); paintCountry(countryCanvas, more);
   const t = canvasTex(countryCanvas); t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const g = new THREE.PlaneGeometry(CEXT, CEXT); g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, groundMat(t, CEXT / 90, detailTex())); m.position.set(CX0 + CEXT / 2, -1.0, CZ0 + CEXT / 2); m.renderOrder = -4; m.material.depthWrite = false; scene.add(m);

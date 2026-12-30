@@ -1,6 +1,6 @@
-# Jubba Airways Game (v12)
+# Jubba Airways Game (v13)
 
-3D flight simulator: Aden Adde International Airport, Mogadishu and all of Somalia.
+3D flight simulator: Aden Adde International Airport, Mogadishu, all of Somalia and the whole world (100 cities with airports).
 Prepared by **Sayid Omar**.
 
 ## Files
@@ -13,6 +13,8 @@ Prepared by **Sayid Omar**.
 | `src/aircraft.js` | Shared aircraft parts and colours |
 | `src/world.js` | Mogadishu: coastline, city, buildings, roads, airport, landmarks, sky, night lights |
 | `src/somalia.js` | Country map: coastline, rivers, 32 towns, regional airports |
+| `src/globe.js` | The rest of the world: countries, ground that follows the aircraft, 100 cities with airports and landmarks |
+| `src/world_data.js`, `world_cities.js` | Country outlines (Natural Earth) and the city list |
 | `src/people.js` | Realistic men and women: skeleton, animation, hands, blinking, clothes colours, crowds |
 | `src/human_data.js` | The 15 characters and 18 recorded movements (packed) |
 | `src/acc_data.js` | Helmet, visor, mask, headset, glasses, rifle |

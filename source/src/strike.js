@@ -11,7 +11,7 @@ const LOAD = { f16: { bomb: 6, msl: 4, gun: 510 }, mig: { bomb: 4, msl: 4, gun: 
 export const armed = t => !!LOAD[t];
 
 // ---- target shapes: a few boxes and cylinders merged into one coloured mesh each
-function shape(parts) {
+export function shape(parts) {
   const P = [], N = [], C = [], c = new THREE.Color(), m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
   for (const [k, s, p, col, r] of parts) {
     let g = k === 'b' ? new THREE.BoxGeometry(...s) : k === 'c' ? new THREE.CylinderGeometry(s[0], s[1], s[2], s[3] || 14) : k === 's' ? new THREE.SphereGeometry(s[0], 14, 8, 0, Math.PI * 2, 0, s[1] || Math.PI) : new THREE.CylinderGeometry(s[0], s[0], s[1], 18, 1, false, -Math.PI / 2, Math.PI);
