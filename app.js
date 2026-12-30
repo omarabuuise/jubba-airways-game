@@ -13,7 +13,7 @@ if(navigator.userAgentData&&!calm)root.classList.add('lq');
 // ---------- dhawaaqyo yaryar oo la sameeyay (whoosh iyo jaras)
 let AC=null;const ac=()=>{if(!sound)return null;try{AC=AC||new(window.AudioContext||webkitAudioContext)();if(AC.state=='suspended')AC.resume();return AC}catch(e){return null}};
 const whoosh=(d=.9,v=.16)=>{const c=ac();if(!c||c.state!='running')return;const n=c.createBufferSource(),b=c.createBuffer(1,c.sampleRate*d,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;n.buffer=b;const f=c.createBiquadFilter();f.type='bandpass';f.Q.value=1.1;const t=c.currentTime;f.frequency.setValueAtTime(180,t);f.frequency.exponentialRampToValueAtTime(2600,t+d*.7);f.frequency.exponentialRampToValueAtTime(300,t+d);const g=c.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+d*.6);g.gain.linearRampToValueAtTime(0,t+d);n.connect(f).connect(g).connect(c.destination);n.start()};
-const bell=(fs,v=.05)=>{const c=ac();if(!c||c.state!='running')return;fs.forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+i*.075;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+1.1);o.connect(g).connect(c.destination);o.start(t);o.stop(t+1.2)})};
+const bell=()=>whoosh(.14,.06); // taabasho jilicsan: boggu muusig iyo laxan toona ma laha
 addEventListener('pointerdown',()=>ac(),{once:true});
 
 // ---------- codka: faylka cod/<luuqad>/<goob>.mp3, haddii uusan jirin codka qalabka
